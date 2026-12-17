@@ -160,11 +160,6 @@ jobs:
             }
           }
 
-      - name: Set up MSVC (x64)
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: x64
-
       - name: Set up Ruby for Asciidoctor docs
         uses: ruby/setup-ruby@v1
         with:
@@ -177,6 +172,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "gem install asciidoctor failed with exit code $LASTEXITCODE" }
           asciidoctor --version
           if ($LASTEXITCODE -ne 0) { throw "asciidoctor --version failed with exit code $LASTEXITCODE" }
+
+      - name: Set up MSVC (x64)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
 
       - name: Add WiX Toolset v3 to PATH
         shell: pwsh
@@ -200,14 +200,15 @@ jobs:
       - name: Install Qt 6 (MSVC 2022 x64)
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.8.3'
+          version: '6.10.3'
           target: 'desktop'
           arch: 'win64_msvc2022_64'
           modules: 'qtimageformats'
           cache: true
 
-      - name: Cache vcpkg binary artifacts
-        uses: actions/cache@v4
+      - name: Restore vcpkg binary cache
+        id: vcpkg-cache
+        uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}\vcpkg-bincache
           key: vcpkg-x64-windows-${{ hashFiles('vcpkg.json') }}
@@ -252,8 +253,13 @@ jobs:
             throw "Asciidoctor Ruby script not found at $asciidoctorScript"
           }
 
+          # Remove MSYS2/MinGW paths injected by RubyInstaller so CMake uses pure MSVC + Windows SDK
+          $env:PATH = (($env:PATH -split ';') | Where-Object { $_ -and $_ -notmatch 'msys64|mingw64' }) -join ';'
+
           cmake -S . -B build -G Ninja `
             -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_C_COMPILER=cl.exe `
+            -DCMAKE_CXX_COMPILER=cl.exe `
             -DCMAKE_TOOLCHAIN_FILE="$vcpkgToolchain" `
             -DVCPKG_TARGET_TRIPLET=x64-windows `
             -DX_VCPKG_APPLOCAL_DEPS_INSTALL=ON `
@@ -269,6 +275,13 @@ jobs:
             -DKPXC_FEATURE_DOCS=ON `
             -DWITH_TESTS=OFF
           if ($LASTEXITCODE -ne 0) { throw "CMake configure failed with exit code $LASTEXITCODE" }
+
+      - name: Save vcpkg binary cache
+        if: always() && steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}\vcpkg-bincache
+          key: vcpkg-x64-windows-${{ hashFiles('vcpkg.json') }}
 
       - name: Build KeePassXC
         shell: pwsh
@@ -354,7 +367,7 @@ jobs:
   build-deb:
     name: Build Debian / Ubuntu (.deb amd64)
     needs: prepare
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - name: Checkout repository
