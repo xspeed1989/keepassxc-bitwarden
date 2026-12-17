@@ -1,6 +1,6 @@
 pkgbase = keepassxc-bitwarden-git
 	pkgdesc = Cross-platform password manager (KeePassXC fork with native Bitwarden / Vaultwarden backend, git version)
-	pkgver = 2.8.0.beta1.r63.gc774b894
+	pkgver = 2.8.0.bw.1.r0.gb180ee3
 	pkgrel = 1
 	url = https://github.com/xspeed1989/keepassxc-bitwarden
 	arch = x86_64

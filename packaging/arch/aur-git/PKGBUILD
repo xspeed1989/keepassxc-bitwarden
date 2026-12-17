@@ -2,7 +2,7 @@
 
 _repo=keepassxc-bitwarden
 pkgname=keepassxc-bitwarden-git
-pkgver=2.8.0.beta1.r63.gc774b894
+pkgver=2.8.0.bw.1.r0.gb180ee3
 pkgrel=1
 pkgdesc="Cross-platform password manager (KeePassXC fork with native Bitwarden / Vaultwarden backend, git version)"
 arch=('x86_64')
