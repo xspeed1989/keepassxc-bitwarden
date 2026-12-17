@@ -38,6 +38,7 @@ public:
 signals:
     void newDatabase();
     void openDatabase();
+    void openBitwarden();
     void openDatabaseFile(QString);
     void importFile();
 

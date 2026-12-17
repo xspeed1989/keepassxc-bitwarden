@@ -238,7 +238,13 @@ static const QHash<Config::ConfigKey, ConfigDirective> configStrings = {
 
     // Messages
     {Config::Messages_NoLegacyKeyFileWarning, {QS("Messages/NoLegacyKeyFileWarning"), Roaming, false}},
-    {Config::Messages_HidePreReleaseWarning, {QS("Messages/HidePreReleaseWarning"), Local, {}}}};
+    {Config::Messages_HidePreReleaseWarning, {QS("Messages/HidePreReleaseWarning"), Local, {}}},
+    {Config::Bitwarden_SelfHosted, {QS("Bitwarden/SelfHosted"), Roaming, false}},
+    {Config::Bitwarden_ServerUrl, {QS("Bitwarden/ServerUrl"), Roaming, {}}},
+    {Config::Bitwarden_Username, {QS("Bitwarden/Username"), Roaming, {}}},
+    {Config::Bitwarden_AuthMethod, {QS("Bitwarden/AuthMethod"), Roaming, 0}},
+    {Config::Bitwarden_IgnoreSslErrors, {QS("Bitwarden/IgnoreSslErrors"), Roaming, false}},
+    {Config::Bitwarden_SyncInterval, {QS("Bitwarden/SyncInterval"), Roaming, 300}}};
 
 // clang-format on
 

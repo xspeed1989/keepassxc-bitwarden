@@ -109,6 +109,7 @@ protected:
     bool focusNextPrevChild(bool next) override;
 
 private slots:
+    void moveEntryToCollection();
     void updateMenuActionState();
     void updateToolbarSeparatorVisibility();
     void updateWindowTitle();
@@ -128,6 +129,7 @@ private slots:
     void togglePasswordGenerator(bool enabled);
     void switchToNewDatabase();
     void switchToOpenDatabase();
+    void switchToOpenBitwarden();
     void switchToDatabaseFile(const QString& file);
     void updateRemoteSyncMenuEntries();
     void databaseStatusChanged(DatabaseWidget* dbWidget);
@@ -179,6 +181,7 @@ private:
     QPointer<QAction> m_clearHistoryAction;
     QPointer<QAction> m_searchWidgetAction;
     QPointer<QMenu> m_entryContextMenu;
+    QPointer<QAction> m_moveToCollectionAction;
     QPointer<QMenu> m_entryNewContextMenu;
     QPointer<QActionGroup> m_lastDatabasesActions;
     QPointer<QActionGroup> m_copyAdditionalAttributeActions;
@@ -209,6 +212,7 @@ private:
     QSystemTrayIcon::ActivationReason m_trayIconTriggerReason;
 
     friend class MainWindowEventFilter;
+    friend class TestGuiBitwarden;
 };
 
 class MainWindowEventFilter : public QObject

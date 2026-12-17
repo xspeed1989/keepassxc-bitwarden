@@ -27,6 +27,7 @@
 #include "gui/MessageWidget.h"
 #include "gui/entry/EntryModel.h"
 #include "remote/RemoteHandler.h"
+#include "storage/StorageTypes.h"
 
 class DatabaseOpenDialog;
 class DatabaseOpenWidget;
@@ -46,6 +47,7 @@ class EntryPreviewWidget;
 class TagView;
 class ElidedLabel;
 class RemoteSettings;
+class StorageBackend;
 struct RemoteParams;
 
 namespace Ui
@@ -78,9 +80,14 @@ public:
     void setFocus(Qt::FocusReason reason);
 
     QSharedPointer<Database> database() const;
+    void setStorageBackend(QSharedPointer<StorageBackend> backend);
+    QSharedPointer<StorageBackend> storageBackend() const;
 
     DatabaseWidget::Mode currentMode() const;
     bool isLocked() const;
+    bool isRemoteStorageBackend() const;
+    bool isBitwardenTab() const;
+    QString bitwardenVaultUri() const;
     bool isSaving() const;
     bool isSorted() const;
     bool isSearchActive() const;
@@ -97,6 +104,8 @@ public:
     Group* currentGroup() const;
     bool canCloneCurrentGroup() const;
     bool canDeleteCurrentGroup() const;
+    bool canCreateSubgroupInCurrentGroup() const;
+    bool canEditCurrentGroup() const;
     bool isGroupSelected() const;
     bool isRecycleBinSelected() const;
     bool hasRecycledSelectedEntries() const;
@@ -179,6 +188,7 @@ public slots:
     bool save();
     bool saveAs();
     bool saveBackup();
+    bool syncStorage();
 
     void replaceDatabase(QSharedPointer<Database> db);
     void createEntry();
@@ -234,6 +244,7 @@ public slots:
     void switchToDatabaseSecurity();
     void switchToDatabaseReports();
     void switchToDatabaseSettings();
+    void switchToDatabaseSettings(bool allowRemote);
     void switchToRemoteSettings();
 #ifdef KPXC_FEATURE_BROWSER
     void switchToPasskeys();
@@ -244,6 +255,7 @@ public slots:
     void switchToOpenDatabase();
     void switchToOpenDatabase(const QString& filePath);
     void switchToOpenDatabase(const QString& filePath, const QString& password, const QString& keyFile);
+    void prepareBitwardenTab(const QString& bitwardenUri = {});
     void performUnlockDatabase(const QString& password, const QString& keyfile = {});
     void emptyRecycleBin();
 
@@ -304,6 +316,7 @@ private:
     bool performSave(QString& errorMessage, const QString& fileName = {});
 
     QSharedPointer<Database> m_db;
+    QSharedPointer<StorageBackend> m_storageBackend;
 
     QPointer<QWidget> m_mainWidget;
     QPointer<QSplitter> m_mainSplitter;
@@ -344,9 +357,14 @@ private:
     // Autoreload
     bool m_blockAutoSave;
     bool m_reloading;
+    bool m_isSaving = false;
+    bool m_pendingAutoSave = false;
 
     // Autosave delay
     QPointer<QTimer> m_autosaveTimer;
+    // Remote backend periodic sync
+    QPointer<QTimer> m_remoteSyncTimer;
+    void updateRemoteSyncTimer();
 
     // Auto-Type related
     QString m_searchStringForAutoType;

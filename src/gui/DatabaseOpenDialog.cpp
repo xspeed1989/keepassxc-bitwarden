@@ -21,6 +21,7 @@
 #include "DatabaseTabWidget.h"
 #include "DatabaseWidget.h"
 #include "GuiTools.h"
+#include "storage/StorageBackend.h"
 
 #include <QFileInfo>
 #include <QLayout>
@@ -74,6 +75,8 @@ DatabaseOpenDialog::DatabaseOpenDialog(QWidget* parent)
     shortcut->setContext(Qt::WidgetWithChildrenShortcut);
     connect(shortcut, &QShortcut::activated, this, [this]() { selectTabOffset(1); });
 }
+
+DatabaseOpenDialog::~DatabaseOpenDialog() = default;
 
 void DatabaseOpenDialog::showEvent(QShowEvent* event)
 {
@@ -200,6 +203,21 @@ QSharedPointer<Database> DatabaseOpenDialog::database() const
     return m_db;
 }
 
+QSharedPointer<StorageBackend> DatabaseOpenDialog::storageBackend() const
+{
+    return m_backend;
+}
+
+void DatabaseOpenDialog::setBackendType(StorageBackendType type)
+{
+    m_view->setBackendType(type);
+}
+
+StorageBackendType DatabaseOpenDialog::backendType() const
+{
+    return m_view->backendType();
+}
+
 void DatabaseOpenDialog::done(int result)
 {
     hide();
@@ -222,6 +240,11 @@ void DatabaseOpenDialog::complete(bool accepted)
 {
     // save DB, since DatabaseOpenWidget will reset its data after accept() is called
     m_db = m_view->database();
+    m_backend = m_view->storageBackend();
+    if (m_backend && !m_backends.contains(m_backend)) {
+        // Keep storage backends (and their sessions) alive for the lifetime of the dialog
+        m_backends.append(m_backend);
+    }
     if (m_db && m_intent == Intent::RemoteSync) {
         m_db->markAsTemporaryDatabase();
     }

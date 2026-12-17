@@ -56,6 +56,12 @@ set(core_SOURCES
         crypto/kdf/Kdf.cpp
         crypto/kdf/AesKdf.cpp
         crypto/kdf/Argon2Kdf.cpp
+        storage/BitwardenApiClient.cpp
+        storage/BitwardenStorageBackend.cpp
+        storage/NativeStorageBackend.cpp
+        storage/StorageBackend.cpp
+        storage/StorageBackendFactory.cpp
+        storage/StorageTypes.cpp
         format/BitwardenReader.cpp
         format/CsvExporter.cpp
         format/CsvParser.cpp
@@ -356,6 +362,7 @@ target_link_libraries(keepassxc_core
         ${qrcode_LIB}
         Qt6::Core
         Qt6::Concurrent
+        Qt6::Network
         ${BOTAN_LIBRARIES}
         ${PCSC_LIBRARIES}
         ${ZXCVBN_LIBRARIES}

@@ -24,6 +24,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QList>
+#include <QInputDialog>
 #include <QMimeData>
 #include <QShortcut>
 #include <QStatusBar>
@@ -53,6 +54,7 @@
 #include "keeshare/KeeShare.h"
 #include "keeshare/SettingsPageKeeShare.h"
 #include "keys/drivers/YubiKey.h"
+#include "storage/StorageBackend.h"
 
 #ifdef KPXC_FEATURE_UPDATES
 #include "gui/UpdateCheckDialog.h"
@@ -150,6 +152,11 @@ MainWindow::MainWindow()
     m_entryContextMenu->addAction(m_ui->actionEntryClone);
     m_entryContextMenu->addAction(m_ui->actionEntryDelete);
     m_entryContextMenu->addAction(m_ui->actionEntryNew);
+    m_entryContextMenu->addSeparator();
+    auto* shareAction = m_entryContextMenu->addAction(tr("Move to Collection…"));
+    shareAction->setObjectName(QStringLiteral("actionEntryMoveToCollection"));
+    connect(shareAction, &QAction::triggered, this, &MainWindow::moveEntryToCollection);
+    m_moveToCollectionAction = shareAction;
     m_entryContextMenu->addSeparator();
     m_entryContextMenu->addAction(m_ui->actionEntryMoveUp);
     m_entryContextMenu->addAction(m_ui->actionEntryMoveDown);
@@ -323,6 +330,7 @@ MainWindow::MainWindow()
 
     m_ui->actionDatabaseNew->setIcon(icons()->icon("document-new"));
     m_ui->actionDatabaseOpen->setIcon(icons()->icon("document-open"));
+    m_ui->actionDatabaseOpenBitwarden->setIcon(icons()->icon("bitwarden"));
     m_ui->menuRecentDatabases->setIcon(icons()->icon("document-open-recent"));
     m_ui->actionDatabaseSave->setIcon(icons()->icon("document-save"));
     m_ui->actionDatabaseSaveAs->setIcon(icons()->icon("document-save-as"));
@@ -447,9 +455,11 @@ MainWindow::MainWindow()
 
     connect(m_ui->actionDatabaseNew, SIGNAL(triggered()), m_ui->tabWidget, SLOT(newDatabase()));
     connect(m_ui->actionDatabaseOpen, SIGNAL(triggered()), m_ui->tabWidget, SLOT(openDatabase()));
+    connect(m_ui->actionDatabaseOpenBitwarden, SIGNAL(triggered()), m_ui->tabWidget, SLOT(openBitwardenDatabase()));
     connect(m_ui->actionDatabaseSave, SIGNAL(triggered()), m_ui->tabWidget, SLOT(saveDatabase()));
     connect(m_ui->actionDatabaseSaveAs, SIGNAL(triggered()), m_ui->tabWidget, SLOT(saveDatabaseAs()));
     connect(m_ui->actionDatabaseSaveBackup, SIGNAL(triggered()), m_ui->tabWidget, SLOT(saveDatabaseBackup()));
+    connect(m_ui->actionDatabaseSync, SIGNAL(triggered()), m_ui->tabWidget, SLOT(syncDatabase()));
     connect(m_ui->actionDatabaseClose, SIGNAL(triggered()), m_ui->tabWidget, SLOT(closeCurrentDatabaseTab()));
     connect(m_ui->actionDatabaseMerge, SIGNAL(triggered()), m_ui->tabWidget, SLOT(mergeDatabase()));
     connect(m_ui->actionDatabaseSettings, SIGNAL(toggled(bool)), m_ui->tabWidget, SLOT(showDatabaseSettings(bool)));
@@ -465,6 +475,7 @@ MainWindow::MainWindow()
     connect(m_ui->actionExportCsv, SIGNAL(triggered()), m_ui->tabWidget, SLOT(exportToCsv()));
     connect(m_ui->actionExportHtml, SIGNAL(triggered()), m_ui->tabWidget, SLOT(exportToHtml()));
     connect(m_ui->actionExportXML, SIGNAL(triggered()), m_ui->tabWidget, SLOT(exportToXML()));
+    connect(m_ui->actionExportJson, SIGNAL(triggered()), m_ui->tabWidget, SLOT(exportToJson()));
     connect(
         m_ui->actionLockDatabase, SIGNAL(triggered()), m_ui->tabWidget, SLOT(lockAndSwitchToFirstUnlockedDatabase()));
     connect(m_ui->actionLockDatabaseToolbar, SIGNAL(triggered()), m_ui->actionLockDatabase, SIGNAL(triggered()));
@@ -530,6 +541,7 @@ MainWindow::MainWindow()
 
     connect(m_ui->welcomeWidget, SIGNAL(newDatabase()), SLOT(switchToNewDatabase()));
     connect(m_ui->welcomeWidget, SIGNAL(openDatabase()), SLOT(switchToOpenDatabase()));
+    connect(m_ui->welcomeWidget, SIGNAL(openBitwarden()), SLOT(switchToOpenBitwarden()));
     connect(m_ui->welcomeWidget, SIGNAL(openDatabaseFile(QString)), SLOT(switchToDatabaseFile(QString)));
     connect(m_ui->welcomeWidget, SIGNAL(importFile()), m_ui->tabWidget, SLOT(importFile()));
 
@@ -674,12 +686,13 @@ void MainWindow::restoreConfigState()
     if (config()->get(Config::OpenPreviousDatabasesOnStartup).toBool()) {
         const QStringList fileNames = config()->get(Config::LastOpenedDatabases).toStringList();
         for (const QString& filename : fileNames) {
-            if (!filename.isEmpty() && QFile::exists(filename)) {
+            if (!filename.isEmpty() && (StorageBackendConfig::isBitwardenUri(filename) || QFile::exists(filename))) {
                 openDatabase(filename);
             }
         }
         auto lastActiveFile = config()->get(Config::LastActiveDatabase).toString();
-        if (!lastActiveFile.isEmpty()) {
+        if (!lastActiveFile.isEmpty()
+            && (StorageBackendConfig::isBitwardenUri(lastActiveFile) || QFile::exists(lastActiveFile))) {
             openDatabase(lastActiveFile);
         }
     }
@@ -740,7 +753,12 @@ void MainWindow::updateLastDatabasesMenu()
 
     const QStringList lastDatabases = config()->get(Config::LastDatabases).toStringList();
     for (const QString& database : lastDatabases) {
-        QAction* action = m_ui->menuRecentDatabases->addAction(Tools::escapeAccelerators(database));
+        const bool isBitwarden = StorageBackendConfig::isBitwardenUri(database);
+        const QString label = isBitwarden ? StorageBackendConfig::bitwardenDisplayLabel(database) : database;
+        QAction* action = m_ui->menuRecentDatabases->addAction(Tools::escapeAccelerators(label));
+        if (isBitwarden) {
+            action->setIcon(icons()->icon("bitwarden"));
+        }
         action->setData(database);
         m_lastDatabasesActions->addAction(action);
     }
@@ -889,11 +907,18 @@ void MainWindow::updateMenuActionState()
     bool entryViewAtBottom =
         (groupSelected && dbWidget->currentEntryIndex() == dbWidget->currentGroup()->entries().size() - 1);
 
+    const bool isRemote = (dbWidget && dbWidget->isRemoteStorageBackend());
+
     m_ui->actionEntryNew->setEnabled(inDatabase && !inRecycleBin);
     m_ui->actionEntryClone->setEnabled(singleEntrySelected && !inRecycleBin);
     m_ui->actionEntryEdit->setEnabled(singleEntrySelected);
-    m_ui->actionEntryExpire->setEnabled(multiEntrySelected);
+    m_ui->actionEntryExpire->setEnabled(multiEntrySelected && !isRemote);
     m_ui->actionEntryDelete->setEnabled(multiEntrySelected);
+    if (m_moveToCollectionAction) {
+        const bool canMoveToCollection = singleEntrySelected && !inRecycleBin && isRemote;
+        m_moveToCollectionAction->setVisible(canMoveToCollection);
+        m_moveToCollectionAction->setEnabled(canMoveToCollection);
+    }
     if (dbWidget) {
         if (dbWidget->database()->metadata()->recycleBinEnabled() && !inRecycleBin) {
             m_ui->actionEntryDelete->setToolTip(
@@ -972,8 +997,8 @@ void MainWindow::updateMenuActionState()
     m_ui->actionClearSSHAgent->setEnabled(sshAgent()->isEnabled());
 #endif
 
-    m_ui->actionGroupNew->setEnabled(groupSelected && !inRecycleBin);
-    m_ui->actionGroupEdit->setEnabled(groupSelected);
+    m_ui->actionGroupNew->setEnabled(groupSelected && dbWidget->canCreateSubgroupInCurrentGroup());
+    m_ui->actionGroupEdit->setEnabled(groupSelected && dbWidget->canEditCurrentGroup());
     m_ui->actionGroupClone->setEnabled(groupSelected && dbWidget->canCloneCurrentGroup());
     m_ui->actionGroupDelete->setEnabled(groupSelected && dbWidget->canDeleteCurrentGroup());
     m_ui->actionGroupSortAsc->setVisible(groupHasChildren);
@@ -991,16 +1016,18 @@ void MainWindow::updateMenuActionState()
     m_ui->actionDatabaseSave->setEnabled(databaseUnlocked && m_ui->tabWidget->canSave());
     m_ui->actionDatabaseSaveAs->setEnabled(databaseUnlocked);
     m_ui->actionDatabaseSaveBackup->setEnabled(databaseUnlocked);
+    m_ui->actionDatabaseSync->setEnabled(databaseUnlocked && dbWidget && dbWidget->isRemoteStorageBackend());
     m_ui->actionDatabaseClose->setEnabled(dbWidget);
     m_ui->actionLockDatabase->setEnabled(databaseUnlocked);
     m_ui->actionLockAllDatabases->setEnabled(hasLockableDatabase);
     m_ui->actionLockDatabaseToolbar->setEnabled(hasLockableDatabase);
     m_ui->actionDatabaseSettings->setEnabled(inDatabase || inDatabaseSettings);
-    m_ui->actionDatabaseSecurity->setEnabled(inDatabase || inDatabaseSettings);
+    m_ui->actionDatabaseSecurity->setEnabled((inDatabase || inDatabaseSettings) && !isRemote);
     m_ui->actionReports->setEnabled(inDatabase || inReports);
-    m_ui->menuRemoteSync->setEnabled(inDatabase || inDatabaseSettings);
+    m_ui->menuRemoteSync->setEnabled((inDatabase || inDatabaseSettings) && !isRemote);
     m_ui->menuExport->setEnabled(inDatabase);
-    m_ui->actionDatabaseMerge->setEnabled(inDatabase);
+    m_ui->actionExportJson->setVisible(isRemote);
+    m_ui->actionDatabaseMerge->setEnabled(inDatabase && !isRemote);
 #ifdef KPXC_FEATURE_BROWSER
     m_ui->actionPasskeys->setEnabled(inDatabase || inReports);
     m_ui->actionImportPasskey->setEnabled(inDatabase);
@@ -1205,6 +1232,12 @@ void MainWindow::switchToOpenDatabase()
 {
     m_ui->tabWidget->openDatabase();
     switchToDatabases();
+}
+
+void MainWindow::switchToOpenBitwarden()
+{
+    switchToDatabases();
+    m_ui->tabWidget->openBitwardenDatabase();
 }
 
 void MainWindow::switchToDatabaseFile(const QString& file)
@@ -1508,18 +1541,32 @@ void MainWindow::restoreWindowInformation()
 bool MainWindow::saveLastDatabases()
 {
     if (config()->get(Config::OpenPreviousDatabasesOnStartup).toBool()) {
+        auto tabLocation = [](DatabaseWidget* dbWidget) -> QString {
+            if (!dbWidget) {
+                return {};
+            }
+            if (dbWidget->isBitwardenTab()) {
+                return dbWidget->bitwardenVaultUri();
+            }
+            if (!dbWidget->database()->isTemporaryDatabase() && !dbWidget->database()->filePath().isEmpty()) {
+                return QDir::toNativeSeparators(dbWidget->database()->filePath());
+            }
+            return {};
+        };
+
         auto currentDbWidget = m_ui->tabWidget->currentDatabaseWidget();
-        if (currentDbWidget && !currentDbWidget->database()->isTemporaryDatabase()) {
-            config()->set(Config::LastActiveDatabase, currentDbWidget->database()->filePath());
+        const QString currentLocation = tabLocation(currentDbWidget);
+        if (!currentLocation.isEmpty()) {
+            config()->set(Config::LastActiveDatabase, currentLocation);
         } else {
             config()->remove(Config::LastActiveDatabase);
         }
 
         QStringList openDatabases;
         for (int i = 0; i < m_ui->tabWidget->count(); ++i) {
-            auto dbWidget = m_ui->tabWidget->databaseWidgetFromIndex(i);
-            if (!dbWidget->database()->isTemporaryDatabase()) {
-                openDatabases.append(QDir::toNativeSeparators(dbWidget->database()->filePath()));
+            const QString location = tabLocation(m_ui->tabWidget->databaseWidgetFromIndex(i));
+            if (!location.isEmpty()) {
+                openDatabases.append(location);
             }
         }
 
@@ -1528,6 +1575,7 @@ bool MainWindow::saveLastDatabases()
         config()->remove(Config::LastActiveDatabase);
         config()->remove(Config::LastOpenedDatabases);
     }
+    config()->sync();
 
     return m_ui->tabWidget->closeAllDatabaseTabs();
 }
@@ -1644,6 +1692,69 @@ void MainWindow::showEntryContextMenu(const QPoint& globalPos)
 void MainWindow::showGroupContextMenu(const QPoint& globalPos)
 {
     m_ui->menuGroups->popup(globalPos);
+}
+
+void MainWindow::moveEntryToCollection()
+{
+    auto dbWidget = m_ui->tabWidget->currentDatabaseWidget();
+    if (!dbWidget || !dbWidget->isRemoteStorageBackend()) {
+        return;
+    }
+    auto entry = dbWidget->currentSelectedEntry();
+    auto backend = dbWidget->storageBackend();
+    if (!entry || !backend) {
+        return;
+    }
+
+    QList<StorageCollectionInfo> collections;
+    QString error;
+    if (!backend->listCollections(&collections, &error)) {
+        MessageBox::warning(this, tr("Move to Collection"), error);
+        return;
+    }
+    if (collections.isEmpty()) {
+        MessageBox::information(this,
+                                tr("Move to Collection"),
+                                tr("No organization collections are available for this account."));
+        return;
+    }
+
+    QStringList names;
+    for (const auto& collection : collections) {
+        QString label = collection.name;
+        if (label.isEmpty()) {
+            label = collection.id;
+        }
+        if (!collection.canEdit) {
+            label.append(tr(" (read-only)"));
+        }
+        names.append(label);
+    }
+
+    bool ok = false;
+    const QString choice = QInputDialog::getItem(this,
+                                                 tr("Move to Collection"),
+                                                 tr("Collection:"),
+                                                 names,
+                                                 0,
+                                                 false,
+                                                 &ok);
+    if (!ok || choice.isEmpty()) {
+        return;
+    }
+    const int index = names.indexOf(choice);
+    if (index < 0) {
+        return;
+    }
+    if (!collections.at(index).canEdit) {
+        MessageBox::warning(this, tr("Move to Collection"), tr("This collection is read-only."));
+        return;
+    }
+    if (!backend->moveEntryToCollection(entry, collections.at(index).id, &error)) {
+        MessageBox::warning(this, tr("Move to Collection"), error);
+        return;
+    }
+    dbWidget->refreshSearch();
 }
 
 void MainWindow::applySettingsChanges()
@@ -2063,9 +2174,11 @@ void MainWindow::initActionCollection()
     ac->addActions({// Database Menu
                     m_ui->actionDatabaseNew,
                     m_ui->actionDatabaseOpen,
+                    m_ui->actionDatabaseOpenBitwarden,
                     m_ui->actionDatabaseSave,
                     m_ui->actionDatabaseSaveAs,
                     m_ui->actionDatabaseSaveBackup,
+                    m_ui->actionDatabaseSync,
                     m_ui->actionDatabaseClose,
                     m_ui->actionLockDatabase,
                     m_ui->actionLockAllDatabases,

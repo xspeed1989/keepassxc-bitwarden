@@ -40,7 +40,7 @@
      </item>
      <item>
       <widget class="QWidget" name="formContainer" native="true">
-       <layout class="QVBoxLayout" name="verticalLayout_4" stretch="1,0,0,0,0,2">
+       <layout class="QVBoxLayout" name="verticalLayout_4" stretch="1,0,0,0,0,0,2">
         <property name="sizeConstraint">
          <enum>QLayout::SetMinimumSize</enum>
         </property>
@@ -112,6 +112,50 @@
           <property name="text">
            <string notr="true">filename.kdbx</string>
           </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QWidget" name="backendSelectorComponent" native="true">
+          <layout class="QHBoxLayout" name="backendSelectorLayout">
+           <property name="spacing">
+            <number>10</number>
+           </property>
+           <property name="leftMargin">
+            <number>0</number>
+           </property>
+           <property name="topMargin">
+            <number>0</number>
+           </property>
+           <property name="rightMargin">
+            <number>0</number>
+           </property>
+           <property name="bottomMargin">
+            <number>0</number>
+           </property>
+           <item>
+            <widget class="QLabel" name="backendLabel">
+             <property name="text">
+              <string>Storage backend:</string>
+             </property>
+             <property name="buddy">
+              <cstring>backendCombo</cstring>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QComboBox" name="backendCombo">
+             <property name="sizePolicy">
+              <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+               <horstretch>0</horstretch>
+               <verstretch>0</verstretch>
+              </sizepolicy>
+             </property>
+             <property name="accessibleName">
+              <string>Storage backend</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
          </widget>
         </item>
         <item>
@@ -587,6 +631,262 @@
             </item>
            </layout>
           </widget>
+          <widget class="QWidget" name="bitwardenPage">
+           <layout class="QVBoxLayout" name="bitwardenPageLayout">
+            <property name="spacing">
+             <number>8</number>
+            </property>
+            <property name="leftMargin">
+             <number>30</number>
+            </property>
+            <property name="topMargin">
+             <number>20</number>
+            </property>
+            <property name="rightMargin">
+             <number>30</number>
+            </property>
+            <property name="bottomMargin">
+             <number>20</number>
+            </property>
+            <item>
+             <widget class="QCheckBox" name="bitwardenSelfHostedCheckBox">
+              <property name="text">
+               <string>Use self-hosted server</string>
+              </property>
+              <property name="toolTip">
+               <string>Enable to connect to a self-hosted Bitwarden or Vaultwarden server.</string>
+              </property>
+              <property name="accessibleName">
+               <string>Use self-hosted server</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="bitwardenServerUrlLabel">
+              <property name="text">
+               <string>Server URL:</string>
+              </property>
+              <property name="buddy">
+               <cstring>bitwardenServerUrl</cstring>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLineEdit" name="bitwardenServerUrl">
+              <property name="enabled">
+               <bool>false</bool>
+              </property>
+              <property name="placeholderText">
+               <string notr="true">https://vault.bitwarden.com</string>
+              </property>
+              <property name="clearButtonEnabled">
+               <bool>true</bool>
+              </property>
+              <property name="accessibleName">
+               <string>Bitwarden server URL</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="bitwardenAuthMethodLabel">
+              <property name="text">
+               <string>Login method:</string>
+              </property>
+              <property name="buddy">
+               <cstring>bitwardenAuthMethod</cstring>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QComboBox" name="bitwardenAuthMethod">
+              <property name="accessibleName">
+               <string>Bitwarden login method</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QStackedWidget" name="bitwardenCredentialsStack">
+              <property name="currentIndex">
+               <number>0</number>
+              </property>
+              <widget class="QWidget" name="bitwardenAccountPage">
+               <layout class="QVBoxLayout" name="bitwardenAccountPageLayout">
+                <property name="spacing">
+                 <number>8</number>
+                </property>
+                <property name="leftMargin">
+                 <number>0</number>
+                </property>
+                <property name="topMargin">
+                 <number>0</number>
+                </property>
+                <property name="rightMargin">
+                 <number>0</number>
+                </property>
+                <property name="bottomMargin">
+                 <number>0</number>
+                </property>
+                <item>
+                 <widget class="QLabel" name="bitwardenEmailLabel">
+                  <property name="text">
+                   <string>Email:</string>
+                  </property>
+                  <property name="buddy">
+                   <cstring>bitwardenEmail</cstring>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QLineEdit" name="bitwardenEmail">
+                  <property name="placeholderText">
+                   <string notr="true">user@example.com</string>
+                  </property>
+                  <property name="clearButtonEnabled">
+                   <bool>true</bool>
+                  </property>
+                  <property name="accessibleName">
+                   <string>Bitwarden email address</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QLabel" name="bitwardenPasswordLabel">
+                  <property name="text">
+                   <string>Master password:</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="PasswordWidget" name="bitwardenPassword" native="true">
+                  <property name="focusPolicy">
+                   <enum>Qt::StrongFocus</enum>
+                  </property>
+                  <property name="accessibleName">
+                   <string>Bitwarden master password</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+              <widget class="QWidget" name="bitwardenApiKeyPage">
+               <layout class="QVBoxLayout" name="bitwardenApiKeyPageLayout">
+                <property name="spacing">
+                 <number>8</number>
+                </property>
+                <property name="leftMargin">
+                 <number>0</number>
+                </property>
+                <property name="topMargin">
+                 <number>0</number>
+                </property>
+                <property name="rightMargin">
+                 <number>0</number>
+                </property>
+                <property name="bottomMargin">
+                 <number>0</number>
+                </property>
+                <item>
+                 <widget class="QLabel" name="bitwardenClientIdLabel">
+                  <property name="text">
+                   <string>API key client ID:</string>
+                  </property>
+                  <property name="buddy">
+                   <cstring>bitwardenClientId</cstring>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QLineEdit" name="bitwardenClientId">
+                  <property name="placeholderText">
+                   <string notr="true">user.xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx</string>
+                  </property>
+                  <property name="clearButtonEnabled">
+                   <bool>true</bool>
+                  </property>
+                  <property name="accessibleName">
+                   <string>Bitwarden API key client ID</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="QLabel" name="bitwardenClientSecretLabel">
+                  <property name="text">
+                   <string>API key client secret:</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <widget class="PasswordWidget" name="bitwardenClientSecret" native="true">
+                  <property name="focusPolicy">
+                   <enum>Qt::StrongFocus</enum>
+                  </property>
+                  <property name="accessibleName">
+                   <string>Bitwarden API key client secret</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </widget>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="bitwardenTwoFactorLabel">
+              <property name="text">
+               <string>Two-factor code (if enabled):</string>
+              </property>
+              <property name="buddy">
+               <cstring>bitwardenTwoFactorToken</cstring>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLineEdit" name="bitwardenTwoFactorToken">
+              <property name="placeholderText">
+               <string notr="true">123456</string>
+              </property>
+              <property name="clearButtonEnabled">
+               <bool>true</bool>
+              </property>
+              <property name="accessibleName">
+               <string>Bitwarden two-factor authentication code</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QCheckBox" name="bitwardenIgnoreSslErrors">
+              <property name="text">
+               <string>Ignore TLS errors</string>
+              </property>
+              <property name="toolTip">
+               <string>Accept self-signed or invalid TLS certificates from the server.</string>
+              </property>
+              <property name="accessibleName">
+               <string>Ignore TLS errors</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <spacer name="bitwardenSpacer">
+              <property name="orientation">
+               <enum>Qt::Vertical</enum>
+              </property>
+              <property name="sizeHint" stdset="0">
+               <size>
+                <width>20</width>
+                <height>10</height>
+               </size>
+              </property>
+             </spacer>
+            </item>
+            <item>
+             <widget class="QDialogButtonBox" name="bitwardenButtonBox">
+              <property name="standardButtons">
+               <set>QDialogButtonBox::Close|QDialogButtonBox::Ok</set>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </widget>
          </widget>
         </item>
         <item>
@@ -657,6 +957,16 @@
   <tabstop>hardwareKeyCombo</tabstop>
   <tabstop>refreshHardwareKeys</tabstop>
   <tabstop>addKeyFileLinkLabel</tabstop>
+  <tabstop>backendCombo</tabstop>
+  <tabstop>bitwardenSelfHostedCheckBox</tabstop>
+  <tabstop>bitwardenServerUrl</tabstop>
+  <tabstop>bitwardenAuthMethod</tabstop>
+  <tabstop>bitwardenEmail</tabstop>
+  <tabstop>bitwardenPassword</tabstop>
+  <tabstop>bitwardenClientId</tabstop>
+  <tabstop>bitwardenClientSecret</tabstop>
+  <tabstop>bitwardenTwoFactorToken</tabstop>
+  <tabstop>bitwardenButtonBox</tabstop>
   <tabstop>buttonBox</tabstop>
  </tabstops>
  <resources/>

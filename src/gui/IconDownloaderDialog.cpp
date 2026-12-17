@@ -132,45 +132,53 @@ IconDownloader* IconDownloaderDialog::createDownloader(const QString& url)
 
 void IconDownloaderDialog::downloadFinished(const QString& url, const QImage& icon)
 {
-    // Prevent re-entrance from multiple calls finishing at the same time
-    QMutexLocker locker(&m_mutex);
+    QList<Entry*> entries;
+    {
+        // Prevent re-entrance from multiple calls finishing at the same time
+        QMutexLocker locker(&m_mutex);
 
-    // Cleanup the icon downloader that sent this signal
-    auto downloader = qobject_cast<IconDownloader*>(sender());
-    if (downloader) {
-        downloader->deleteLater();
-        m_activeDownloaders.removeAll(downloader);
+        // Cleanup the icon downloader that sent this signal
+        auto downloader = qobject_cast<IconDownloader*>(sender());
+        if (downloader) {
+            downloader->deleteLater();
+            m_activeDownloaders.removeAll(downloader);
+        }
+
+        updateProgressBar();
+        updateCancelButton();
+
+        if (!m_db || icon.isNull()) {
+            showFallbackMessage(true);
+            updateTable(url, tr("Download Failed"));
+            return;
+        }
+
+        entries = m_urlToEntries.values(url);
     }
 
-    updateProgressBar();
-    updateCancelButton();
+    // Mutate the database after releasing m_mutex: Database::modified() can
+    // trigger autosave and processEvents(), delivering another downloadFinished
+    // callback on the same thread.
+    // Don't add an icon larger than 128x128, but retain original size if smaller
+    constexpr auto maxIconSize = 128;
+    auto scaledIcon = icon;
+    if (icon.width() > maxIconSize || icon.height() > maxIconSize) {
+        scaledIcon = icon.scaled(maxIconSize, maxIconSize);
+    }
 
-    if (m_db && !icon.isNull()) {
-        // Don't add an icon larger than 128x128, but retain original size if smaller
-        constexpr auto maxIconSize = 128;
-        auto scaledIcon = icon;
-        if (icon.width() > maxIconSize || icon.height() > maxIconSize) {
-            scaledIcon = icon.scaled(maxIconSize, maxIconSize);
-        }
-
-        QByteArray serializedIcon = Icons::saveToBytes(scaledIcon);
-        QUuid uuid = m_db->metadata()->findCustomIcon(serializedIcon);
-        if (uuid.isNull()) {
-            uuid = QUuid::createUuid();
-            m_db->metadata()->addCustomIcon(uuid, serializedIcon);
-            updateTable(url, tr("Ok"));
-        } else {
-            updateTable(url, tr("Already Exists"));
-        }
-
-        // Set the icon on all the entries associated with this url
-        for (const auto entry : m_urlToEntries.values(url)) {
-            entry->setIcon(uuid);
-        }
+    QByteArray serializedIcon = Icons::saveToBytes(scaledIcon);
+    QUuid uuid = m_db->metadata()->findCustomIcon(serializedIcon);
+    if (uuid.isNull()) {
+        uuid = QUuid::createUuid();
+        m_db->metadata()->addCustomIcon(uuid, serializedIcon);
+        updateTable(url, tr("Ok"));
     } else {
-        showFallbackMessage(true);
-        updateTable(url, tr("Download Failed"));
-        return;
+        updateTable(url, tr("Already Exists"));
+    }
+
+    // Set the icon on all the entries associated with this url
+    for (const auto entry : entries) {
+        entry->setIcon(uuid);
     }
 }
 

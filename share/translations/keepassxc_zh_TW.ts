@@ -1882,6 +1882,138 @@ Are you sure you want to continue with this file?.</source>
         <source>I have a key file</source>
         <translation>我有一份金鑰檔</translation>
     </message>
+    <message>
+        <source>Storage backend:</source>
+        <translation>儲存後端：</translation>
+    </message>
+    <message>
+        <source>Storage backend</source>
+        <translation>儲存後端</translation>
+    </message>
+    <message>
+        <source>Use self-hosted server</source>
+        <translation>使用自架伺服器</translation>
+    </message>
+    <message>
+        <source>Enable to connect to a self-hosted Bitwarden or Vaultwarden server.</source>
+        <translation>啟用以連線至自架的 Bitwarden 或 Vaultwarden 伺服器。</translation>
+    </message>
+    <message>
+        <source>Server URL:</source>
+        <translation>伺服器 URL：</translation>
+    </message>
+    <message>
+        <source>Bitwarden server URL</source>
+        <translation>Bitwarden 伺服器 URL</translation>
+    </message>
+    <message>
+        <source>Login method:</source>
+        <translation>登入方式：</translation>
+    </message>
+    <message>
+        <source>Bitwarden login method</source>
+        <translation>Bitwarden 登入方式</translation>
+    </message>
+    <message>
+        <source>Email:</source>
+        <translation>電子郵件：</translation>
+    </message>
+    <message>
+        <source>Bitwarden email address</source>
+        <translation>Bitwarden 電子郵件地址</translation>
+    </message>
+    <message>
+        <source>Master password:</source>
+        <translation>主密碼：</translation>
+    </message>
+    <message>
+        <source>Bitwarden master password</source>
+        <translation>Bitwarden 主密碼</translation>
+    </message>
+    <message>
+        <source>API key client ID:</source>
+        <translation>API 金鑰用戶端 ID：</translation>
+    </message>
+    <message>
+        <source>Bitwarden API key client ID</source>
+        <translation>Bitwarden API 金鑰用戶端 ID</translation>
+    </message>
+    <message>
+        <source>API key client secret:</source>
+        <translation>API 金鑰用戶端密鑰：</translation>
+    </message>
+    <message>
+        <source>Bitwarden API key client secret</source>
+        <translation>Bitwarden API 金鑰用戶端密鑰</translation>
+    </message>
+    <message>
+        <source>Two-factor code (if enabled):</source>
+        <translation>兩步驟驗證碼（若已啟用）：</translation>
+    </message>
+    <message>
+        <source>Bitwarden two-factor authentication code</source>
+        <translation>Bitwarden 兩步驟驗證碼</translation>
+    </message>
+    <message>
+        <source>KeePassXC File</source>
+        <translation>KeePassXC 檔案</translation>
+    </message>
+    <message>
+        <source>Bitwarden Account</source>
+        <translation>Bitwarden 帳號</translation>
+    </message>
+    <message>
+        <source>Account password</source>
+        <translation>帳號密碼</translation>
+    </message>
+    <message>
+        <source>API key</source>
+        <translation>API 金鑰</translation>
+    </message>
+    <message>
+        <source>Unlock Bitwarden Vault</source>
+        <translation>解鎖 Bitwarden 保險庫</translation>
+    </message>
+    <message>
+        <source>Bitwarden Vault</source>
+        <translation>Bitwarden 保險庫</translation>
+    </message>
+    <message>
+        <source>Failed to unlock Bitwarden vault.</source>
+        <translation>解鎖 Bitwarden 保險庫失敗。</translation>
+    </message>
+    <message>
+        <source>Please enter your Bitwarden API key client ID and client secret.</source>
+        <translation>請輸入您的 Bitwarden API 金鑰用戶端 ID 與用戶端密鑰。</translation>
+    </message>
+    <message>
+        <source>Please enter your Bitwarden email and master password.</source>
+        <translation>請輸入您的 Bitwarden 電子郵件與主密碼。</translation>
+    </message>
+    <message>
+        <source>Please enter the URL of your self-hosted Bitwarden server.</source>
+        <translation>請輸入您自架 Bitwarden 伺服器的 URL。</translation>
+    </message>
+    <message>
+        <source>Please enter a valid server URL starting with http:// or https://.</source>
+        <translation>請輸入以 http:// 或 https:// 開頭的有效伺服器 URL。</translation>
+    </message>
+    <message>
+        <source>Bitwarden backend did not return a vault.</source>
+        <translation>Bitwarden 後端未傳回保險庫。</translation>
+    </message>
+    <message>
+        <source>Please enter your Bitwarden email address.</source>
+        <translation>請輸入 Bitwarden 電子郵件地址。</translation>
+    </message>
+    <message>
+        <source>Ignore TLS errors</source>
+        <translation>忽略 TLS 錯誤</translation>
+    </message>
+    <message>
+        <source>Accept self-signed or invalid TLS certificates from the server.</source>
+        <translation>接受伺服器提供的自簽或無效 TLS 憑證。</translation>
+    </message>
 </context>
 <context>
     <name>DatabaseSettingWidgetMetaData</name>
@@ -3024,6 +3156,58 @@ Disable safe saves and try again?</source>
     <message>
         <source>Merge canceled, no changes were made.</source>
         <translation>合併已取消，未進行任何更改。</translation>
+    </message>
+    <message>
+        <source>This database is not stored in a remote vault.</source>
+        <translation>此資料庫未儲存在遠端保管庫中。</translation>
+    </message>
+    <message>
+        <source>Synchronize Vault?</source>
+        <translation>同步保管庫？</translation>
+    </message>
+    <message>
+        <source>The vault has unsaved changes. Synchronizing will discard them. Continue?</source>
+        <translation>保管庫有未儲存的變更。同步將捨棄這些變更。是否繼續？</translation>
+    </message>
+    <message>
+        <source>Synchronizing the vault failed: %1</source>
+        <translation>同步保管庫失敗：%1</translation>
+    </message>
+    <message>
+        <source>The storage backend returned an empty vault.</source>
+        <translation>儲存後端傳回了空的保管庫。</translation>
+    </message>
+    <message>
+        <source>Bitwarden collections and the recycle bin cannot be deleted from the vault.</source>
+        <translation>無法從保險庫中刪除 Bitwarden 集合和回收站。</translation>
+    </message>
+    <message>
+        <source>Bitwarden vault settings are managed on the server.</source>
+        <translation>Bitwarden 保險庫設定由伺服器管理。</translation>
+    </message>
+    <message>
+        <source>Export Bitwarden vault</source>
+        <translation>匯出 Bitwarden 保險庫</translation>
+    </message>
+    <message>
+        <source>Exporting the vault failed: %1</source>
+        <translation>匯出保險庫失敗：%1</translation>
+    </message>
+    <message>
+        <source>Failed to save backup database.</source>
+        <translation>儲存備份資料庫失敗。</translation>
+    </message>
+    <message>
+        <source>JSON file</source>
+        <translation>JSON 檔案</translation>
+    </message>
+    <message>
+        <source>Save Bitwarden vault backup</source>
+        <translation>儲存 Bitwarden 保險庫備份</translation>
+    </message>
+    <message>
+        <source>Unable to delete the group.</source>
+        <translation>無法刪除該群組。</translation>
     </message>
 </context>
 <context>
@@ -6540,6 +6724,42 @@ This version is not meant for production use.</source>
     <message numerus="yes">
         <source>Permanently delete the selected entry(s)</source>
         <translation><numerusform>永久刪除所選項目</numerusform></translation>
+    </message>
+    <message>
+        <source>Synchronize remote vault</source>
+        <translation>同步遠端保管庫</translation>
+    </message>
+    <message>
+        <source>&amp;Synchronize Vault</source>
+        <translation>同步保管庫(&amp;S)</translation>
+    </message>
+    <message>
+        <source>&amp;Open Bitwarden Vault…</source>
+        <translation>開啟 Bitwarden 保險庫 (&amp;B)…</translation>
+    </message>
+    <message>
+        <source>Move to Collection…</source>
+        <translation>移到集合…</translation>
+    </message>
+    <message>
+        <source>Move to Collection</source>
+        <translation>移到集合</translation>
+    </message>
+    <message>
+        <source>Collection:</source>
+        <translation>集合：</translation>
+    </message>
+    <message>
+        <source>No organization collections are available for this account.</source>
+        <translation>此帳戶沒有可用的組織集合。</translation>
+    </message>
+    <message>
+        <source> (read-only)</source>
+        <translation>（唯讀）</translation>
+    </message>
+    <message>
+        <source>This collection is read-only.</source>
+        <translation>該集合為唯讀。</translation>
     </message>
 </context>
 <context>
@@ -10655,6 +10875,10 @@ Example: JBSWY3DPEHPK3PXP</source>
         <source>Import File</source>
         <translation>匯入檔案</translation>
     </message>
+    <message>
+        <source>Open Bitwarden Vault</source>
+        <translation>開啟 Bitwarden 保險庫</translation>
+    </message>
 </context>
 <context>
     <name>WinUtils</name>
@@ -10813,6 +11037,665 @@ Example: JBSWY3DPEHPK3PXP</source>
         <source>Unknown</source>
         <comment>Unknown hardware key name</comment>
         <translation>未知</translation>
+    </message>
+</context>
+<context>
+    <name>BitwardenStorageBackend</name>
+    <message>
+        <source>A Send name is required.</source>
+        <translation>必須填寫 Send 名稱。</translation>
+    </message>
+    <message>
+        <source>A file Send requires file data.</source>
+        <translation>檔案 Send 需要檔案資料。</translation>
+    </message>
+    <message>
+        <source>A required Send field is empty.</source>
+        <translation>必填的 Send 欄位為空。</translation>
+    </message>
+    <message>
+        <source>A vault operation is already in progress.</source>
+        <translation>已有保險庫操作正在進行中。</translation>
+    </message>
+    <message>
+        <source>An email address is required to log in to Bitwarden.</source>
+        <translation>登入 Bitwarden 需要電子郵件地址。</translation>
+    </message>
+    <message>
+        <source>Bitwarden</source>
+        <translation>Bitwarden</translation>
+    </message>
+    <message>
+        <source>Bitwarden Trash</source>
+        <translation>Bitwarden 資源回收筒</translation>
+    </message>
+    <message>
+        <source>Bitwarden collections cannot be deleted from the vault.</source>
+        <translation>無法從保險庫中刪除 Bitwarden 集合。</translation>
+    </message>
+    <message>
+        <source>Bitwarden items cannot be moved out of an organization.</source>
+        <translation>無法將 Bitwarden 專案移出組織。</translation>
+    </message>
+    <message>
+        <source>Bitwarden login failed.</source>
+        <translation>Bitwarden 登入失敗。</translation>
+    </message>
+    <message>
+        <source>Collection</source>
+        <translation>集合</translation>
+    </message>
+    <message>
+        <source>Favorite</source>
+        <comment>Tag for favorite entries</comment>
+        <translation>最愛</translation>
+    </message>
+    <message>
+        <source>Invalid Bitwarden configuration.</source>
+        <translation>無效的 Bitwarden 設定。</translation>
+    </message>
+    <message>
+        <source>Invalid Send.</source>
+        <translation>無效的 Send。</translation>
+    </message>
+    <message>
+        <source>Invalid item.</source>
+        <translation>無效的專案。</translation>
+    </message>
+    <message>
+        <source>Moving an item between organizations is not supported.</source>
+        <translation>不支援在組織之間移動專案。</translation>
+    </message>
+    <message>
+        <source>Moving an item out of an organization is not supported.</source>
+        <translation>不支援將專案移出組織。</translation>
+    </message>
+    <message>
+        <source>No Send id was provided.</source>
+        <translation>未提供 Send ID。</translation>
+    </message>
+    <message>
+        <source>No output list was provided.</source>
+        <translation>未提供輸出清單。</translation>
+    </message>
+    <message>
+        <source>Not logged in to Bitwarden.</source>
+        <translation>未登入 Bitwarden。</translation>
+    </message>
+    <message>
+        <source>Only JSON export is supported by the Bitwarden backend.</source>
+        <translation>Bitwarden 後端僅支援 JSON 匯出。</translation>
+    </message>
+    <message>
+        <source>Passkey</source>
+        <translation>通行金鑰</translation>
+    </message>
+    <message>
+        <source>Save the item before sharing it with a collection.</source>
+        <translation>請先儲存專案，再將其共用至集合。</translation>
+    </message>
+    <message>
+        <source>The Bitwarden Send is missing its key.</source>
+        <translation>Bitwarden Send 缺少金鑰。</translation>
+    </message>
+    <message>
+        <source>The Bitwarden recycle bin cannot be deleted.</source>
+        <translation>無法刪除 Bitwarden 資源回收筒。</translation>
+    </message>
+    <message>
+        <source>The Bitwarden vault is locked.</source>
+        <translation>Bitwarden 保險庫已鎖定。</translation>
+    </message>
+    <message>
+        <source>The Bitwarden vault is opened read-only.</source>
+        <translation>Bitwarden 保險庫以唯讀方式開啟。</translation>
+    </message>
+    <message>
+        <source>The Send expiration date must be in the future.</source>
+        <translation>Send 的到期日期必須在未來。</translation>
+    </message>
+    <message>
+        <source>The account public key is not available for sharing.</source>
+        <translation>帳戶公鑰不可用於共用。</translation>
+    </message>
+    <message>
+        <source>The attachment does not exist.</source>
+        <translation>附件不存在。</translation>
+    </message>
+    <message>
+        <source>The attachment name cannot be empty.</source>
+        <translation>附件名稱不能為空。</translation>
+    </message>
+    <message>
+        <source>The organization key for this collection is not available.</source>
+        <translation>此集合的組織金鑰不可用。</translation>
+    </message>
+    <message>
+        <source>The organization key is not available for this item.</source>
+        <translation>此專案的組織金鑰不可用。</translation>
+    </message>
+    <message>
+        <source>The selected collection does not exist.</source>
+        <translation>所選集合不存在。</translation>
+    </message>
+    <message>
+        <source>The selected revision does not exist.</source>
+        <translation>所選版本不存在。</translation>
+    </message>
+    <message>
+        <source>The server did not return a Send id.</source>
+        <translation>伺服器未傳回 Send ID。</translation>
+    </message>
+    <message>
+        <source>The server did not return a folder id.</source>
+        <translation>伺服器未傳回資料夾 ID。</translation>
+    </message>
+    <message>
+        <source>The server did not return an item id.</source>
+        <translation>伺服器未傳回專案 ID。</translation>
+    </message>
+    <message>
+        <source>The vault root group cannot be deleted.</source>
+        <translation>無法刪除保險庫根群組。</translation>
+    </message>
+    <message>
+        <source>Unable to connect to the Bitwarden server.</source>
+        <translation>無法連線至 Bitwarden 伺服器。</translation>
+    </message>
+    <message>
+        <source>Unable to create the Bitwarden Send.</source>
+        <translation>無法建立 Bitwarden Send。</translation>
+    </message>
+    <message>
+        <source>Unable to create the Bitwarden folder.</source>
+        <translation>無法建立 Bitwarden 資料夾。</translation>
+    </message>
+    <message>
+        <source>Unable to create the Bitwarden item.</source>
+        <translation>無法建立 Bitwarden 專案。</translation>
+    </message>
+    <message>
+        <source>Unable to create the collection group.</source>
+        <translation>無法建立集合群組。</translation>
+    </message>
+    <message>
+        <source>Unable to decrypt Bitwarden item fields.</source>
+        <translation>無法解密 Bitwarden 專案欄位。</translation>
+    </message>
+    <message>
+        <source>Unable to decrypt a Bitwarden folder name.</source>
+        <translation>無法解密 Bitwarden 資料夾名稱。</translation>
+    </message>
+    <message>
+        <source>Unable to decrypt a Bitwarden item.</source>
+        <translation>無法解密 Bitwarden 專案。</translation>
+    </message>
+    <message>
+        <source>Unable to decrypt the Bitwarden Send key.</source>
+        <translation>無法解密 Bitwarden Send 金鑰。</translation>
+    </message>
+    <message>
+        <source>Unable to decrypt the key for a Bitwarden item.</source>
+        <translation>無法解密 Bitwarden 專案的金鑰。</translation>
+    </message>
+    <message>
+        <source>Unable to delete the Bitwarden Send.</source>
+        <translation>無法刪除 Bitwarden Send。</translation>
+    </message>
+    <message>
+        <source>Unable to delete the Bitwarden attachment.</source>
+        <translation>無法刪除 Bitwarden 附件。</translation>
+    </message>
+    <message>
+        <source>Unable to delete the Bitwarden folder.</source>
+        <translation>無法刪除 Bitwarden 資料夾。</translation>
+    </message>
+    <message>
+        <source>Unable to delete the Bitwarden item.</source>
+        <translation>無法刪除 Bitwarden 專案。</translation>
+    </message>
+    <message>
+        <source>Unable to download the Bitwarden vault.</source>
+        <translation>無法下載 Bitwarden 保險庫。</translation>
+    </message>
+    <message>
+        <source>Unable to encrypt the Bitwarden item.</source>
+        <translation>無法加密 Bitwarden 專案。</translation>
+    </message>
+    <message>
+        <source>Unable to encrypt the organization item key.</source>
+        <translation>無法加密組織專案金鑰。</translation>
+    </message>
+    <message>
+        <source>Unable to list Bitwarden Sends.</source>
+        <translation>無法列出 Bitwarden Send。</translation>
+    </message>
+    <message>
+        <source>Unable to move the item to the collection.</source>
+        <translation>無法將專案移動至集合。</translation>
+    </message>
+    <message>
+        <source>Unable to move the item to the trash.</source>
+        <translation>無法將專案移動至資源回收筒。</translation>
+    </message>
+    <message>
+        <source>Unable to open export file: %1</source>
+        <translation>無法開啟匯出檔案：%1</translation>
+    </message>
+    <message>
+        <source>Unable to read Send file: %1</source>
+        <translation>無法讀取 Send 檔案：%1</translation>
+    </message>
+    <message>
+        <source>Unable to refresh the Bitwarden session.</source>
+        <translation>無法重新整理 Bitwarden 工作階段。</translation>
+    </message>
+    <message>
+        <source>Unable to restore the Bitwarden item.</source>
+        <translation>無法還原 Bitwarden 專案。</translation>
+    </message>
+    <message>
+        <source>Unable to save to Bitwarden.</source>
+        <translation>無法儲存至 Bitwarden。</translation>
+    </message>
+    <message>
+        <source>Unable to share the Bitwarden item.</source>
+        <translation>無法分享 Bitwarden 專案。</translation>
+    </message>
+    <message>
+        <source>Unable to share the item with the collection.</source>
+        <translation>無法將專案分享至集合。</translation>
+    </message>
+    <message>
+        <source>Unable to update the Bitwarden Send.</source>
+        <translation>無法更新 Bitwarden Send。</translation>
+    </message>
+    <message>
+        <source>Unable to update the Bitwarden folder.</source>
+        <translation>無法更新 Bitwarden 資料夾。</translation>
+    </message>
+    <message>
+        <source>Unable to update the Bitwarden item.</source>
+        <translation>無法更新 Bitwarden 專案。</translation>
+    </message>
+    <message>
+        <source>Unable to update the favorite flag.</source>
+        <translation>無法更新最愛標記。</translation>
+    </message>
+    <message>
+        <source>Unable to update the shared item.</source>
+        <translation>無法更新共用專案。</translation>
+    </message>
+    <message>
+        <source>Unable to upload the Bitwarden attachment.</source>
+        <translation>無法上傳 Bitwarden 附件。</translation>
+    </message>
+    <message>
+        <source>Unable to write export file: %1</source>
+        <translation>無法寫入匯出檔案：%1</translation>
+    </message>
+    <message>
+        <source>Vault is not open.</source>
+        <translation>保險庫未開啟。</translation>
+    </message>
+    <message>
+        <source>Unable to encrypt the Bitwarden item key.</source>
+        <translation>無法加密 Bitwarden 項目密鑰。</translation>
+    </message>
+    <message>
+        <source>Unable to encrypt the Bitwarden Send key.</source>
+        <translation>無法加密 Bitwarden Send 密鑰。</translation>
+    </message>
+    <message>
+        <source>Only JSON import is supported by the Bitwarden backend.</source>
+        <translation>Bitwarden 後端僅支持 JSON 導入。</translation>
+    </message>
+    <message>
+        <source>The Bitwarden vault is busy.</source>
+        <translation>Bitwarden 保險庫正忙。</translation>
+    </message>
+    <message>
+        <source>The Bitwarden vault is not open.</source>
+        <translation>Bitwarden 保險庫未打開。</translation>
+    </message>
+</context>
+<context>
+    <name>BitwardenApiClient</name>
+    <message>
+        <source>Attachment does not contain a download URL</source>
+        <translation>附件不包含下載 URL</translation>
+    </message>
+    <message>
+        <source>Attachment upload response did not include an attachment id</source>
+        <translation>附件上傳響應未包含附件 ID</translation>
+    </message>
+    <message>
+        <source>Bitwarden email address is required</source>
+        <translation>需要填寫 Bitwarden 電子郵件地址</translation>
+    </message>
+    <message>
+        <source>Bitwarden identity server URL is not configured</source>
+        <translation>未配置 Bitwarden 身份服務器 URL</translation>
+    </message>
+    <message>
+        <source>Bitwarden server is not configured</source>
+        <translation>未配置 Bitwarden 服務器</translation>
+    </message>
+    <message>
+        <source>Decrypted account key has an invalid size</source>
+        <translation>解密後的賬戶密鑰大小無效</translation>
+    </message>
+    <message>
+        <source>Email address is required with an API key login</source>
+        <translation>使用 API 密鑰登錄時需要填寫電子郵件地址</translation>
+    </message>
+    <message>
+        <source>HTTP %1</source>
+        <translation>HTTP %1</translation>
+    </message>
+    <message>
+        <source>HTTP %1: %2</source>
+        <translation>HTTP %1：%2</translation>
+    </message>
+    <message>
+        <source>Identity server did not return an access token</source>
+        <translation>身份服務器未返回訪問令牌</translation>
+    </message>
+    <message>
+        <source>Identity server did not return the account encryption key</source>
+        <translation>身份服務器未返回賬戶加密密鑰</translation>
+    </message>
+    <message>
+        <source>Invalid Bitwarden server URL: %1</source>
+        <translation>無效的 Bitwarden 服務器 URL：%1</translation>
+    </message>
+    <message>
+        <source>Master key is not available</source>
+        <translation>主密鑰不可用</translation>
+    </message>
+    <message>
+        <source>Master password is required</source>
+        <translation>需要主密碼</translation>
+    </message>
+    <message>
+        <source>Master password is required to decrypt the vault when logging in with an API key</source>
+        <translation>使用 API 金鑰登入時，需要主密碼才能解密保險庫</translation>
+    </message>
+    <message>
+        <source>Network request failed</source>
+        <translation>網絡請求失敗</translation>
+    </message>
+    <message>
+        <source>No refresh token available</source>
+        <translation>沒有可用的刷新令牌</translation>
+    </message>
+    <message>
+        <source>Two-factor authentication required</source>
+        <translation>需要雙重身份驗證</translation>
+    </message>
+    <message>
+        <source>Unable to create network request</source>
+        <translation>無法創建網絡請求</translation>
+    </message>
+    <message>
+        <source>Unable to decrypt account key: %1</source>
+        <translation>無法解密賬戶密鑰：%1</translation>
+    </message>
+    <message>
+        <source>Invalid URL</source>
+        <translation>無效的 URL</translation>
+    </message>
+</context>
+<context>
+    <name>BitwardenCrypto</name>
+    <message>
+        <source>Argon2 key derivation failed</source>
+        <translation>Argon2 密鑰派生失敗</translation>
+    </message>
+    <message>
+        <source>Empty encrypted string</source>
+        <translation>加密字符串爲空</translation>
+    </message>
+    <message>
+        <source>Encrypted attachment is too short</source>
+        <translation>加密附件過短</translation>
+    </message>
+    <message>
+        <source>Invalid AES-256-CBC ciphertext length</source>
+        <translation>無效的 AES-256-CBC 密文長度</translation>
+    </message>
+    <message>
+        <source>Invalid KDF iterations</source>
+        <translation>無效的 KDF 迭代次數</translation>
+    </message>
+    <message>
+        <source>Invalid encrypted string format</source>
+        <translation>無效的加密字符串格式</translation>
+    </message>
+    <message>
+        <source>Invalid encryption key size</source>
+        <translation>無效的加密密鑰大小</translation>
+    </message>
+    <message>
+        <source>Invalid master key size</source>
+        <translation>無效的主密鑰大小</translation>
+    </message>
+    <message>
+        <source>Key stretching failed</source>
+        <translation>密鑰擴展失敗</translation>
+    </message>
+    <message>
+        <source>MAC verification failed for encrypted attachment</source>
+        <translation>加密附件的 MAC 校驗失敗</translation>
+    </message>
+    <message>
+        <source>MAC verification failed for encrypted string</source>
+        <translation>加密字符串的 MAC 校驗失敗</translation>
+    </message>
+    <message>
+        <source>Master password hashing failed: %1</source>
+        <translation>主密碼哈希計算失敗：%1</translation>
+    </message>
+    <message>
+        <source>RSA decryption failed: %1</source>
+        <translation>RSA 解密失敗：%1</translation>
+    </message>
+    <message>
+        <source>RSA encryption failed: %1</source>
+        <translation>RSA 加密失敗：%1</translation>
+    </message>
+    <message>
+        <source>Unable to decrypt data with AES-256-CBC</source>
+        <translation>無法使用 AES-256-CBC 解密數據</translation>
+    </message>
+    <message>
+        <source>Unable to encrypt data with AES-256-CBC</source>
+        <translation>無法使用 AES-256-CBC 加密數據</translation>
+    </message>
+    <message>
+        <source>Unable to initialize AES-256-CBC decryption</source>
+        <translation>無法初始化 AES-256-CBC 解密</translation>
+    </message>
+    <message>
+        <source>Unable to initialize AES-256-CBC encryption</source>
+        <translation>無法初始化 AES-256-CBC 加密</translation>
+    </message>
+    <message>
+        <source>Unable to load RSA private key</source>
+        <translation>無法加載 RSA 私鑰</translation>
+    </message>
+    <message>
+        <source>Unable to load RSA public key</source>
+        <translation>無法加載 RSA 公鑰</translation>
+    </message>
+    <message>
+        <source>Unsupported KDF type: %1</source>
+        <translation>不支持的 KDF 類型：%1</translation>
+    </message>
+    <message>
+        <source>Unsupported RSA encrypted string type</source>
+        <translation>不支持的 RSA 加密字符串類型</translation>
+    </message>
+    <message>
+        <source>Unsupported encrypted attachment type: %1</source>
+        <translation>不支持的加密附件類型：%1</translation>
+    </message>
+    <message>
+        <source>Unsupported encrypted string type: %1</source>
+        <translation>不支持的加密字符串類型：%1</translation>
+    </message>
+    <message>
+        <source>Key derivation failed: %1</source>
+        <translation>金鑰推導失敗：%1</translation>
+    </message>
+    <message>
+        <source>Invalid Send key material</source>
+        <translation>無效的 Send 密鑰材料</translation>
+    </message>
+    <message>
+        <source>Send key derivation failed</source>
+        <translation>Send 密鑰派生失敗</translation>
+    </message>
+    <message>
+        <source>Send key derivation failed: %1</source>
+        <translation>Send 密鑰派生失敗：%1</translation>
+    </message>
+</context>
+<context>
+    <name>StorageTypes</name>
+    <message>
+        <source>A database file path is required.</source>
+        <translation>需要數據庫文件路徑。</translation>
+    </message>
+    <message>
+        <source>A server URL is required for a self-hosted server.</source>
+        <translation>自建服務器需要服務器 URL。</translation>
+    </message>
+    <message>
+        <source>The server URL must include a host name.</source>
+        <translation>服務器 URL 必須包含主機名。</translation>
+    </message>
+    <message>
+        <source>The server URL must use http or https.</source>
+        <translation>服務器 URL 必須使用 http 或 https。</translation>
+    </message>
+    <message>
+        <source>Unknown storage backend type.</source>
+        <translation>未知的存儲後端類型。</translation>
+    </message>
+</context>
+<context>
+    <name>StorageBackendFactory</name>
+    <message>
+        <source>Failed to create storage backend "%1".</source>
+        <translation>創建存儲後端“%1”失敗。</translation>
+    </message>
+    <message>
+        <source>No storage backend is registered for type "%1".</source>
+        <translation>沒有爲類型“%1”註冊存儲後端。</translation>
+    </message>
+    <message>
+        <source>Failed to create storage backend \"%1\".</source>
+        <translation>無法建立儲存後端「%1」。</translation>
+    </message>
+    <message>
+        <source>No storage backend is registered for type \"%1\".</source>
+        <translation>未註冊類型為「%1」的儲存後端。</translation>
+    </message>
+</context>
+<context>
+    <name>StorageBackend</name>
+    <message>
+        <source>Attachment "%1" does not exist.</source>
+        <translation>附件“%1”不存在。</translation>
+    </message>
+    <message>
+        <source>Attachment name cannot be empty.</source>
+        <translation>附件名稱不能爲空。</translation>
+    </message>
+    <message>
+        <source>Entry does not belong to this storage backend.</source>
+        <translation>條目不屬於此存儲後端。</translation>
+    </message>
+    <message>
+        <source>Group does not belong to this storage backend.</source>
+        <translation>組不屬於此存儲後端。</translation>
+    </message>
+    <message>
+        <source>Operation not supported by storage backend "%1".</source>
+        <translation>存儲後端“%1”不支持此操作。</translation>
+    </message>
+    <message>
+        <source>Storage backend is not open.</source>
+        <translation>存儲後端未打開。</translation>
+    </message>
+    <message>
+        <source>Storage backend is read-only.</source>
+        <translation>存儲後端爲只讀。</translation>
+    </message>
+    <message>
+        <source>The root group cannot be deleted.</source>
+        <translation>無法刪除根組。</translation>
+    </message>
+    <message>
+        <source>The root group cannot be moved.</source>
+        <translation>無法移動根組。</translation>
+    </message>
+    <message>
+        <source>Attachment \"%1\" does not exist.</source>
+        <translation>附件「%1」不存在。</translation>
+    </message>
+    <message>
+        <source>Operation not supported by storage backend \"%1\".</source>
+        <translation>儲存後端「%1」不支援此操作。</translation>
+    </message>
+    <message>
+        <source>Revision \"%1\" does not exist.</source>
+        <translation>版本「%1」不存在。</translation>
+    </message>
+    <message>
+        <source>\n%1</source>
+        <translation>
+%1</translation>
+    </message>
+</context>
+<context>
+    <name>NativeStorageBackend</name>
+    <message>
+        <source>Invalid backend type for KeePassXC storage backend.</source>
+        <translation>KeePassXC 存儲後端的類型無效。</translation>
+    </message>
+    <message>
+        <source>No credentials were provided to unlock the database.</source>
+        <translation>未提供用於解鎖數據庫的憑據。</translation>
+    </message>
+    <message>
+        <source>Revision "%1" does not exist.</source>
+        <translation>版本“%1”不存在。</translation>
+    </message>
+    <message>
+        <source>Unable to open database.</source>
+        <translation>無法打開數據庫。</translation>
+    </message>
+    <message>
+        <source>Unable to reload database.</source>
+        <translation>無法重新加載數據庫。</translation>
+    </message>
+    <message>
+        <source>Unable to save database.</source>
+        <translation>無法保存數據庫。</translation>
+    </message>
+    <message>
+        <source>Database save is already in progress.</source>
+        <translation>資料庫儲存已在進行當中。</translation>
+    </message>
+    <message>
+        <source>File %1 does not exist.</source>
+        <translation>檔案 %1 不存在。</translation>
+    </message>
+    <message>
+        <source>Storage backend is not open.</source>
+        <translation>存儲後端未打開。</translation>
     </message>
 </context>
 </TS>

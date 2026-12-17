@@ -32,6 +32,7 @@
 
 #include "core/Database.h"
 #include "core/Global.h"
+#include "core/Metadata.h"
 #include "gui/Icons.h"
 
 #include <QScrollArea>
@@ -93,22 +94,33 @@ DatabaseSettingsDialog::~DatabaseSettingsDialog() = default;
 
 void DatabaseSettingsDialog::load(const QSharedPointer<Database>& db)
 {
-    // Default to the main page on load
-    setCurrentPage(0);
-    setHeadline(tr("Database Settings: %1").arg(db->canonicalFilePath()));
+    const QString title = db->canonicalFilePath().isEmpty() ? db->metadata()->name() : db->canonicalFilePath();
+    setHeadline(tr("Database Settings: %1").arg(title));
 
-    m_generalWidget->loadSettings(db);
-    m_databaseKeyWidget->loadSettings(db);
-    m_encryptionWidget->loadSettings(db);
-    m_remoteWidget->loadSettings(db);
+    if (m_remoteMode) {
 #ifdef KPXC_FEATURE_BROWSER
-    m_browserWidget->loadSettings(db);
+        setCurrentPage(pageIndex(m_browserWidget));
+        m_browserWidget->loadSettings(db);
+#else
+        setCurrentPage(pageIndex(m_remoteWidget));
+        m_remoteWidget->loadSettings(db);
 #endif
-    m_keeShareWidget->loadSettings(db);
+    } else {
+        // Default to the main page on load
+        setCurrentPage(0);
+        m_generalWidget->loadSettings(db);
+        m_databaseKeyWidget->loadSettings(db);
+        m_encryptionWidget->loadSettings(db);
+        m_remoteWidget->loadSettings(db);
+#ifdef KPXC_FEATURE_BROWSER
+        m_browserWidget->loadSettings(db);
+#endif
+        m_keeShareWidget->loadSettings(db);
 #ifdef KPXC_FEATURE_FDOSECRETS
-    m_fdoSecretsWidget->loadSettings(db);
+        m_fdoSecretsWidget->loadSettings(db);
 #endif
-    m_maintenanceWidget->loadSettings(db);
+        m_maintenanceWidget->loadSettings(db);
+    }
 
     m_db = db;
 }
@@ -116,6 +128,27 @@ void DatabaseSettingsDialog::load(const QSharedPointer<Database>& db)
 /**
  * Show page and tab with database database key settings.
  */
+void DatabaseSettingsDialog::setRemoteMode(bool remote)
+{
+    if (m_remoteMode == remote) {
+        return;
+    }
+    m_remoteMode = remote;
+    // Remote vaults (Bitwarden) have no local KDBX key/encryption/CLI remote
+    // sync settings; hide pages that would silently edit the throwaway working copy.
+    const bool kdbx = !remote;
+    setPageHidden(m_generalWidget, !kdbx);
+    setPageHidden(m_securityTabWidget, !kdbx);
+#ifdef KPXC_FEATURE_BROWSER
+    setPageHidden(m_remoteWidget, !kdbx);
+#endif
+    setPageHidden(m_keeShareWidget, !kdbx);
+#ifdef KPXC_FEATURE_FDOSECRETS
+    setPageHidden(m_fdoSecretsWidget, !kdbx);
+#endif
+    setPageHidden(m_maintenanceWidget, !kdbx);
+}
+
 void DatabaseSettingsDialog::showDatabaseKeySettings(int index)
 {
     setCurrentPage(1);
@@ -129,6 +162,17 @@ void DatabaseSettingsDialog::showRemoteSettings()
 
 void DatabaseSettingsDialog::save()
 {
+    if (m_remoteMode) {
+#ifndef KPXC_FEATURE_BROWSER
+        if (!m_remoteWidget->saveSettings()) {
+            setCurrentPage(pageIndex(m_remoteWidget));
+            return;
+        }
+#endif
+        emit editFinished(true);
+        return;
+    }
+
     if (!m_generalWidget->saveSettings()) {
         setCurrentPage(0);
         return;

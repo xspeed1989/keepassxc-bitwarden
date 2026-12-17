@@ -32,6 +32,7 @@
 #include "gui/FileDialog.h"
 #include "gui/MessageBox.h"
 #include "gui/export/ExportDialog.h"
+#include "storage/StorageBackend.h"
 #ifdef Q_OS_MACOS
 #include "gui/osutils/macutils/MacUtils.h"
 #endif
@@ -143,6 +144,31 @@ void DatabaseTabWidget::openDatabase()
     }
 }
 
+void DatabaseTabWidget::openBitwardenDatabase()
+{
+    auto db = QSharedPointer<Database>::create();
+    db->metadata()->setName(tr("Bitwarden Vault"));
+    auto* dbWidget = new DatabaseWidget(db, this);
+    dbWidget->prepareBitwardenTab();
+    addDatabaseTab(dbWidget);
+    // Close the fresh tab again when the user cancels the Bitwarden dialog.
+    connect(m_databaseOpenDialog.data(),
+            &DatabaseOpenDialog::dialogFinished,
+            dbWidget,
+            [this, dbWidget](bool accepted, DatabaseWidget* target) {
+                if (accepted || target != dbWidget) {
+                    return;
+                }
+                QTimer::singleShot(0, this, [this, dbWidget] {
+                    if (indexOf(dbWidget) >= 0) {
+                        closeDatabaseTab(dbWidget);
+                    }
+                });
+            });
+    unlockDatabaseInDialog(dbWidget, DatabaseOpenDialog::Intent::None, QString());
+    m_databaseOpenDialog->setBackendType(StorageBackendType::Bitwarden);
+}
+
 /**
  * Add a new database tab or switch to an existing one if the
  * database has been opened already.
@@ -158,6 +184,34 @@ void DatabaseTabWidget::addDatabaseTab(const QString& filePath,
                                        const QString& password,
                                        const QString& keyfile)
 {
+    if (StorageBackendConfig::isBitwardenUri(filePath)) {
+        StorageBackendConfig bwConfig;
+        if (!StorageBackendConfig::fromBitwardenUri(filePath, bwConfig)) {
+            emit messageGlobal(tr("Failed to open %1. Invalid Bitwarden vault URI.").arg(filePath),
+                               MessageWidget::Error);
+            return;
+        }
+        const QString canonicalUri = bwConfig.toBitwardenUri();
+        for (int i = 0, c = count(); i < c; ++i) {
+            auto* dbWidget = databaseWidgetFromIndex(i);
+            if (dbWidget && dbWidget->isBitwardenTab()
+                && dbWidget->bitwardenVaultUri().compare(canonicalUri, Qt::CaseInsensitive) == 0) {
+                if (!inBackground) {
+                    setCurrentIndex(indexOf(dbWidget));
+                }
+                return;
+            }
+        }
+
+        auto db = QSharedPointer<Database>::create();
+        db->metadata()->setName(bwConfig.displayName.isEmpty() ? tr("Bitwarden Vault") : bwConfig.displayName);
+        auto* dbWidget = new DatabaseWidget(db, this);
+        dbWidget->prepareBitwardenTab(canonicalUri);
+        addDatabaseTab(dbWidget, inBackground);
+        updateLastDatabases(canonicalUri);
+        return;
+    }
+
     QString cleanFilePath = QDir::toNativeSeparators(filePath);
     QFileInfo fileInfo(cleanFilePath);
     QString canonicalFilePath = fileInfo.canonicalFilePath();
@@ -247,6 +301,7 @@ void DatabaseTabWidget::addDatabaseTab(DatabaseWidget* dbWidget, bool inBackgrou
     connect(dbWidget, SIGNAL(databaseSaved()), SLOT(updateTabName()));
     connect(dbWidget, SIGNAL(databaseSaved()), SLOT(updateLastDatabases()));
     connect(dbWidget, SIGNAL(databaseUnlocked()), SLOT(updateTabName()));
+    connect(dbWidget, SIGNAL(databaseUnlocked()), SLOT(updateLastDatabases()));
     connect(dbWidget, SIGNAL(databaseUnlocked()), SLOT(emitDatabaseLockChanged()));
     connect(dbWidget, SIGNAL(databaseLocked()), SLOT(updateTabName()));
     connect(dbWidget, SIGNAL(databaseLocked()), SLOT(emitDatabaseLockChanged()));
@@ -460,6 +515,16 @@ bool DatabaseTabWidget::saveDatabaseAs(int index)
     return ok;
 }
 
+bool DatabaseTabWidget::syncDatabase(int index)
+{
+    if (index == -1) {
+        index = currentIndex();
+    }
+
+    auto* dbWidget = databaseWidgetFromIndex(index);
+    return dbWidget && dbWidget->syncStorage();
+}
+
 bool DatabaseTabWidget::saveDatabaseBackup(int index)
 {
     if (index == -1) {
@@ -558,6 +623,31 @@ void DatabaseTabWidget::exportToXML()
                            MessageWidget::Error);
     }
     file.write(xmlData);
+}
+
+void DatabaseTabWidget::exportToJson()
+{
+    auto* dbWidget = databaseWidgetFromIndex(currentIndex());
+    if (!dbWidget) {
+        return;
+    }
+    auto backend = dbWidget->storageBackend();
+    if (!backend || !dbWidget->isRemoteStorageBackend()) {
+        emit messageGlobal(tr("JSON export is only available for Bitwarden vaults."), MessageWidget::Error);
+        return;
+    }
+
+    const QString fileName = fileDialog()->getSaveFileName(
+        this, tr("Export Bitwarden vault"), FileDialog::getLastDir("json"), tr("JSON file").append(" (*.json)"));
+    if (fileName.isEmpty()) {
+        return;
+    }
+    FileDialog::saveLastDir("json", fileName, true);
+
+    QString error;
+    if (!backend->exportVault(fileName, QStringLiteral("json"), &error)) {
+        emit messageGlobal(tr("Exporting the vault failed: %1").arg(error), MessageWidget::Error);
+    }
 }
 
 bool DatabaseTabWidget::warnOnExport()
@@ -725,9 +815,10 @@ bool DatabaseTabWidget::lockDatabases()
     int c = count();
     for (int i = 0; i < c; ++i) {
         auto dbWidget = databaseWidgetFromIndex(i);
+        const bool remoteBackend = dbWidget->isRemoteStorageBackend();
         if (dbWidget->lock()) {
             ++numLocked;
-            if (dbWidget->database()->filePath().isEmpty()) {
+            if (dbWidget->database()->filePath().isEmpty() && !remoteBackend) {
                 // If we locked a database without a file close the tab
                 closeDatabaseTab(dbWidget);
             }
@@ -878,15 +969,25 @@ void DatabaseTabWidget::relockPendingDatabase()
 
 void DatabaseTabWidget::updateLastDatabases(const QSharedPointer<Database>& database)
 {
-    if (database->isTemporaryDatabase() || database->filePath().isEmpty()) {
+    if (!database || database->isTemporaryDatabase() || database->filePath().isEmpty()) {
         return;
     }
-    auto filename = database->filePath();
+    updateLastDatabases(database->filePath());
+}
+
+void DatabaseTabWidget::updateLastDatabases(const QString& location)
+{
+    if (location.isEmpty()) {
+        return;
+    }
     if (!config()->get(Config::RememberLastDatabases).toBool()) {
         config()->remove(Config::LastDatabases);
     } else {
+        const QString normalized = StorageBackendConfig::isBitwardenUri(location)
+                                       ? location
+                                       : QDir::toNativeSeparators(location);
         QStringList lastDatabases = config()->get(Config::LastDatabases).toStringList();
-        lastDatabases.prepend(QDir::toNativeSeparators(filename));
+        lastDatabases.prepend(normalized);
         lastDatabases.removeDuplicates();
 
         while (lastDatabases.count() > config()->get(Config::NumberOfRememberedLastDatabases).toInt()) {
@@ -898,9 +999,17 @@ void DatabaseTabWidget::updateLastDatabases(const QSharedPointer<Database>& data
 
 void DatabaseTabWidget::updateLastDatabases()
 {
-    auto dbWidget = currentDatabaseWidget();
+    auto* dbWidget = qobject_cast<DatabaseWidget*>(sender());
+    if (!dbWidget) {
+        dbWidget = currentDatabaseWidget();
+    }
+    if (!dbWidget) {
+        return;
+    }
 
-    if (dbWidget) {
+    if (dbWidget->isBitwardenTab()) {
+        updateLastDatabases(dbWidget->bitwardenVaultUri());
+    } else {
         updateLastDatabases(dbWidget->database());
     }
 }

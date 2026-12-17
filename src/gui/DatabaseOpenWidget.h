@@ -26,10 +26,12 @@
 #include "gui/DialogyWidget.h"
 #include "gui/MessageWidget.h"
 #include "osutils/DeviceListener.h"
+#include "storage/StorageTypes.h"
 
 class CompositeKey;
 class Database;
 class QFile;
+class StorageBackend;
 
 namespace Ui
 {
@@ -44,11 +46,18 @@ public:
     explicit DatabaseOpenWidget(QWidget* parent = nullptr);
     ~DatabaseOpenWidget() override;
     void load(const QString& filename);
+    void loadBitwarden(const QString& bitwardenUri = {});
+    QString bitwardenVaultUri() const;
     QString filename();
     void clearForms();
     void enterKey(const QString& pw, const QString& keyFile);
     QSharedPointer<Database> database();
+    QSharedPointer<StorageBackend> storageBackend() const;
     bool unlockingDatabase();
+
+    // Storage backend selection (KeePassXC file / Bitwarden account)
+    void setBackendType(StorageBackendType type);
+    StorageBackendType backendType() const;
     void showMessage(const QString& text, MessageWidget::MessageType type, int autoHideTimeout);
 
     // Quick Unlock helper functions
@@ -82,9 +91,21 @@ private slots:
     void closeDatabase();
     void pollHardwareKey(bool manualTrigger = false, int delay = 0);
     void hardwareKeyResponse(bool found);
+    void backendSelectionChanged(int index);
+    void toggleSelfHostedServer(bool selfHosted);
+    void toggleBitwardenAuthMethod(int index);
 
 private:
+    void updateBackendUi();
+    void openBitwardenVault();
+    void populateBackends();
+    void loadBitwardenSettings();
+    void saveBitwardenSettings();
+    void showBitwardenError(const QString& message);
+
     QPointer<DeviceListener> m_deviceListener;
+    StorageBackendType m_backendType = StorageBackendType::KeePassXC;
+    QSharedPointer<StorageBackend> m_backend;
     bool m_pollingHardwareKey = false;
     bool m_manualHardwareKeyRefresh = false;
     bool m_blockQuickUnlock = false;

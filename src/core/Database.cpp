@@ -276,8 +276,8 @@ bool Database::saveAs(const QString& filePath, SaveAction action, const QString&
         return false;
     }
 
-    // Never save an uninitialized database
-    if (!isInitialized()) {
+    // Never save an uninitialized database or a remote-only database without a KDBX key
+    if (!isInitialized() || !m_data.key || m_data.key->isEmpty()) {
         if (error) {
             *error = tr("Could not save, database has not been initialized!");
         }
@@ -563,6 +563,7 @@ void Database::releaseData()
 
     setEmitModified(false);
     m_modified = false;
+    m_remoteInitialized = false;
 
     s_uuidMap.remove(m_uuid);
     m_uuid = QUuid();
@@ -638,7 +639,12 @@ bool Database::restoreDatabase(const QString& filePath, const QString& fromBacku
  */
 bool Database::isInitialized() const
 {
-    return m_data.key && !m_data.key->isEmpty() && m_rootGroup;
+    return (m_remoteInitialized || (m_data.key && !m_data.key->isEmpty())) && m_rootGroup;
+}
+
+void Database::setRemoteInitialized(bool initialized)
+{
+    m_remoteInitialized = initialized;
 }
 
 Group* Database::rootGroup()

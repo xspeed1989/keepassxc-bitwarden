@@ -49,6 +49,7 @@ public:
     Q_DISABLE_COPY(DatabaseSettingsDialog);
 
     void load(const QSharedPointer<Database>& db);
+    void setRemoteMode(bool remote);
     void showDatabaseKeySettings(int index = 0);
     void showRemoteSettings();
 
@@ -74,6 +75,7 @@ private:
 #endif
     QPointer<DatabaseSettingsWidgetMaintenance> m_maintenanceWidget;
     QPointer<DatabaseSettingsWidgetRemote> m_remoteWidget;
+    bool m_remoteMode = false;
 };
 
 #endif // KEEPASSXC_DATABASESETTINGSDIALOG_H

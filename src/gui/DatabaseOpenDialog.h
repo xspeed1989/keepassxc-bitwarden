@@ -20,6 +20,7 @@
 
 #include "core/Global.h"
 #include "gui/MessageWidget.h"
+#include "storage/StorageTypes.h"
 
 #include <QDialog>
 #include <QList>
@@ -29,6 +30,7 @@
 class Database;
 class DatabaseWidget;
 class DatabaseOpenWidget;
+class StorageBackend;
 
 class DatabaseOpenDialog : public QDialog
 {
@@ -45,12 +47,16 @@ public:
     };
 
     explicit DatabaseOpenDialog(QWidget* parent = nullptr);
+    ~DatabaseOpenDialog() override;
     void setTarget(DatabaseWidget* dbWidget, const QString& filePath);
     void addDatabaseTab(DatabaseWidget* dbWidget);
     void setActiveDatabaseTab(DatabaseWidget* dbWidget);
     void setIntent(Intent intent);
     Intent intent() const;
     QSharedPointer<Database> database() const;
+    QSharedPointer<StorageBackend> storageBackend() const;
+    void setBackendType(StorageBackendType type);
+    StorageBackendType backendType() const;
     void clearForms();
     void showMessage(const QString& text, MessageWidget::MessageType type, int autoHideTimeout);
 
@@ -72,6 +78,8 @@ private:
     QPointer<DatabaseOpenWidget> m_view;
     QPointer<QTabBar> m_tabBar;
     QSharedPointer<Database> m_db;
+    QSharedPointer<StorageBackend> m_backend;
+    QList<QSharedPointer<StorageBackend>> m_backends;
     QList<QPointer<DatabaseWidget>> m_tabDbWidgets;
     QPointer<DatabaseWidget> m_currentDbWidget;
     Intent m_intent = Intent::None;

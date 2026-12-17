@@ -23,6 +23,7 @@
 #include "config-keepassx.h"
 #include "core/Config.h"
 #include "gui/Icons.h"
+#include "storage/StorageTypes.h"
 
 WelcomeWidget::WelcomeWidget(QWidget* parent)
     : QWidget(parent)
@@ -41,6 +42,8 @@ WelcomeWidget::WelcomeWidget(QWidget* parent)
     m_ui->buttonNewDatabase->setStyleSheet("text-align:center;");
     m_ui->buttonOpenDatabase->setIcon(icons()->icon("document-open"));
     m_ui->buttonOpenDatabase->setStyleSheet("text-align:center;");
+    m_ui->buttonOpenBitwarden->setIcon(icons()->icon("bitwarden"));
+    m_ui->buttonOpenBitwarden->setStyleSheet("text-align:center;");
     m_ui->buttonImport->setIcon(icons()->icon("document-import"));
     m_ui->buttonImport->setStyleSheet("text-align:center;");
 
@@ -48,6 +51,7 @@ WelcomeWidget::WelcomeWidget(QWidget* parent)
 
     connect(m_ui->buttonNewDatabase, SIGNAL(clicked()), SIGNAL(newDatabase()));
     connect(m_ui->buttonOpenDatabase, SIGNAL(clicked()), SIGNAL(openDatabase()));
+    connect(m_ui->buttonOpenBitwarden, SIGNAL(clicked()), SIGNAL(openBitwarden()));
     connect(m_ui->buttonImport, SIGNAL(clicked()), SIGNAL(importFile()));
     connect(m_ui->recentListWidget,
             SIGNAL(itemActivated(QListWidgetItem*)),
@@ -59,21 +63,31 @@ WelcomeWidget::~WelcomeWidget() = default;
 
 void WelcomeWidget::openDatabaseFromFile(QListWidgetItem* item)
 {
-    if (!item || item->text().isEmpty()) {
+    if (!item) {
         return;
     }
-    emit openDatabaseFile(item->text());
+    const QString location = item->data(Qt::UserRole).toString();
+    const QString target = location.isEmpty() ? item->text() : location;
+    if (target.isEmpty()) {
+        return;
+    }
+    emit openDatabaseFile(target);
 }
 
 void WelcomeWidget::removeFromLastDatabases(QListWidgetItem* item)
 {
-    if (!item || item->text().isEmpty()) {
+    if (!item) {
+        return;
+    }
+    const QString location = item->data(Qt::UserRole).toString();
+    const QString target = location.isEmpty() ? item->text() : location;
+    if (target.isEmpty()) {
         return;
     }
 
     if (config()->get(Config::RememberLastDatabases).toBool()) {
         QStringList lastDatabases = config()->get(Config::LastDatabases).toStringList();
-        lastDatabases.removeOne(item->text());
+        lastDatabases.removeOne(target);
         config()->set(Config::LastDatabases, lastDatabases);
     }
     refreshLastDatabases();
@@ -85,7 +99,13 @@ void WelcomeWidget::refreshLastDatabases()
     const QStringList lastDatabases = config()->get(Config::LastDatabases).toStringList();
     for (const QString& database : lastDatabases) {
         auto itm = new QListWidgetItem;
-        itm->setText(database);
+        if (StorageBackendConfig::isBitwardenUri(database)) {
+            itm->setText(StorageBackendConfig::bitwardenDisplayLabel(database));
+            itm->setIcon(icons()->icon("bitwarden"));
+        } else {
+            itm->setText(database);
+        }
+        itm->setData(Qt::UserRole, database);
         m_ui->recentListWidget->addItem(itm);
     }
 

@@ -59,6 +59,7 @@
 #include "keeshare/KeeShare.h"
 #include "remote/RemoteHandler.h"
 #include "remote/RemoteSettings.h"
+#include "storage/StorageBackend.h"
 
 #ifdef KPXC_FEATURE_NETWORK
 #include "gui/IconDownloaderDialog.h"
@@ -233,6 +234,17 @@ DatabaseWidget::DatabaseWidget(QSharedPointer<Database> db, QWidget* parent)
     m_autosaveTimer->setSingleShot(true);
     connect(m_autosaveTimer, SIGNAL(timeout()), this, SLOT(onAutosaveDelayTimeout()));
 
+    m_remoteSyncTimer = new QTimer(this);
+    connect(m_remoteSyncTimer, &QTimer::timeout, this, [this]() {
+        if (!isRemoteStorageBackend() || isLocked() || isSaving() || m_db->isModified()) {
+            return;
+        }
+        if (currentMode() != Mode::ViewMode) {
+            return;
+        }
+        syncStorage();
+    });
+
     m_searchLimitGroup = config()->get(Config::SearchLimitGroup).toBool();
 
     // We need to reregister the database to allow exports
@@ -298,7 +310,7 @@ bool DatabaseWidget::isLocked() const
 
 bool DatabaseWidget::isSaving() const
 {
-    return m_db->isSaving();
+    return m_isSaving || m_db->isSaving();
 }
 
 bool DatabaseWidget::isSorted() const
@@ -343,9 +355,16 @@ QString DatabaseWidget::displayName() const
     }
 
     auto displayName = m_db->metadata()->name();
+    const bool isRemoteTab = isBitwardenTab();
     if (!m_db->filePath().isEmpty()) {
         if (displayName.isEmpty()) {
             displayName = displayFileName();
+        }
+    } else if (isRemoteTab) {
+        if (displayName.isEmpty()) {
+            displayName = isRemoteStorageBackend() && !m_storageBackend->config().displayName.isEmpty()
+                              ? m_storageBackend->config().displayName
+                              : tr("Bitwarden Vault");
         }
     } else {
         if (displayName.isEmpty()) {
@@ -469,6 +488,109 @@ void DatabaseWidget::createEntry()
     m_newParent = m_groupView->currentGroup();
     m_newParent->applyGroupIconOnCreateTo(m_newEntry.data());
     switchToEntryEdit(m_newEntry.data(), true);
+}
+
+void DatabaseWidget::setStorageBackend(QSharedPointer<StorageBackend> backend)
+{
+    m_storageBackend = std::move(backend);
+    updateRemoteSyncTimer();
+}
+
+void DatabaseWidget::updateRemoteSyncTimer()
+{
+    if (!m_remoteSyncTimer) {
+        return;
+    }
+    const int interval = isRemoteStorageBackend() ? m_storageBackend->config().syncIntervalSeconds : 0;
+    if (interval > 0) {
+        m_remoteSyncTimer->start(interval * 1000);
+    } else {
+        m_remoteSyncTimer->stop();
+    }
+}
+
+QSharedPointer<StorageBackend> DatabaseWidget::storageBackend() const
+{
+    return m_storageBackend;
+}
+
+bool DatabaseWidget::isRemoteStorageBackend() const
+{
+    return m_storageBackend && m_storageBackend->type() != StorageBackendType::KeePassXC;
+}
+
+bool DatabaseWidget::isBitwardenTab() const
+{
+    return isRemoteStorageBackend()
+           || (isLocked() && m_databaseOpenWidget
+               && m_databaseOpenWidget->backendType() == StorageBackendType::Bitwarden);
+}
+
+QString DatabaseWidget::bitwardenVaultUri() const
+{
+    if (isRemoteStorageBackend()) {
+        return m_storageBackend->config().toBitwardenUri();
+    }
+    if (m_databaseOpenWidget && m_databaseOpenWidget->backendType() == StorageBackendType::Bitwarden) {
+        return m_databaseOpenWidget->bitwardenVaultUri();
+    }
+    return {};
+}
+
+/**
+ * Pull remote changes from a non-local storage backend and replace the
+ * in-memory database with its refreshed working copy. Local KDBX databases
+ * do not support this operation.
+ */
+bool DatabaseWidget::syncStorage()
+{
+    if (!isRemoteStorageBackend()) {
+        showMessage(tr("This database is not stored in a remote vault."), MessageWidget::Warning);
+        return false;
+    }
+    if (isLocked() || isEntryEditActive() || isGroupEditActive() || m_reloading) {
+        return false;
+    }
+
+    // Ask before throwing away unsaved edits.
+    if (m_db->isModified()) {
+        auto result = MessageBox::question(this,
+                                           tr("Synchronize Vault?"),
+                                           tr("The vault has unsaved changes. Synchronizing will discard them. Continue?"),
+                                           MessageBox::Discard | MessageBox::Cancel,
+                                           MessageBox::Cancel);
+        if (result == MessageBox::Cancel) {
+            return false;
+        }
+    }
+
+    QUuid groupBeforeSync;
+    if (m_groupView->currentGroup()) {
+        groupBeforeSync = m_groupView->currentGroup()->uuid();
+    }
+    QUuid entryBeforeSync;
+    if (auto entry = currentSelectedEntry()) {
+        entryBeforeSync = entry->uuid();
+    }
+
+    StorageSyncStats stats;
+    QString error;
+    if (!m_storageBackend->sync(&stats, &error)) {
+        showErrorMessage(tr("Synchronizing the vault failed: %1").arg(error));
+        return false;
+    }
+
+    // sync() replaces the backend's working Database; the old QSharedPointer
+    // held by this widget is stale. Re-fetch it before updating views.
+    auto syncedDb = m_storageBackend->database();
+    if (!syncedDb) {
+        showErrorMessage(tr("The storage backend returned an empty vault."));
+        return false;
+    }
+    replaceDatabase(syncedDb);
+    restoreGroupEntryFocus(groupBeforeSync, entryBeforeSync);
+    hideMessage();
+    return true;
 }
 
 void DatabaseWidget::replaceDatabase(QSharedPointer<Database> db)
@@ -618,7 +740,20 @@ void DatabaseWidget::restoreSelectedEntries()
     }
 
     for (auto* entry : selectedEntries) {
-        if (entry->previousParentGroup()) {
+        if (!entry) {
+            continue;
+        }
+        if (isRemoteStorageBackend()) {
+            Group* destination = entry->previousParentGroup();
+            if (destination && destination->isRecycled()) {
+                destination = nullptr;
+            }
+            QString error;
+            if (!m_storageBackend->restoreEntry(entry, destination, &error)) {
+                showErrorMessage(error.isEmpty() ? tr("Unable to restore the entry.") : error);
+                break;
+            }
+        } else if (entry->previousParentGroup()) {
             entry->setGroup(entry->previousParentGroup());
         }
     }
@@ -1077,7 +1212,7 @@ Entry* DatabaseWidget::currentSelectedEntry() const
 void DatabaseWidget::createGroup()
 {
     Q_ASSERT(m_groupView->currentGroup());
-    if (!m_groupView->currentGroup()) {
+    if (!m_groupView->currentGroup() || !canCreateSubgroupInCurrentGroup()) {
         return;
     }
 
@@ -1113,6 +1248,16 @@ void DatabaseWidget::deleteGroup()
         return;
     }
 
+    if (isRemoteStorageBackend()) {
+        const auto* data = currentGroup->customData();
+        if (data->hasKey(QStringLiteral("bitwarden.collectionId"))
+            || data->hasKey(QStringLiteral("bitwarden.organizationId"))
+            || data->hasKey(QStringLiteral("bitwarden.recycleBin"))) {
+            showErrorMessage(tr("Bitwarden collections and the recycle bin cannot be deleted from the vault."));
+            return;
+        }
+    }
+
     auto* recycleBin = m_db->metadata()->recycleBin();
     bool inRecycleBin = recycleBin && recycleBin->findGroupByUuid(currentGroup->uuid());
     bool isRecycleBin = recycleBin && (currentGroup == recycleBin);
@@ -1126,7 +1271,14 @@ void DatabaseWidget::deleteGroup()
             MessageBox::Cancel);
 
         if (result == MessageBox::Delete) {
-            delete currentGroup;
+            if (isRemoteStorageBackend()) {
+                QString error;
+                if (!m_storageBackend->deleteGroup(currentGroup, true, &error)) {
+                    showErrorMessage(error.isEmpty() ? tr("Unable to delete the group.") : error);
+                }
+            } else {
+                delete currentGroup;
+            }
         }
     } else {
         auto result = MessageBox::question(this,
@@ -1137,7 +1289,14 @@ void DatabaseWidget::deleteGroup()
                                            MessageBox::Move | MessageBox::Cancel,
                                            MessageBox::Cancel);
         if (result == MessageBox::Move) {
-            m_db->recycleGroup(currentGroup);
+            if (isRemoteStorageBackend()) {
+                QString error;
+                if (!m_storageBackend->deleteGroup(currentGroup, false, &error)) {
+                    showErrorMessage(error.isEmpty() ? tr("Unable to delete the group.") : error);
+                }
+            } else {
+                m_db->recycleGroup(currentGroup);
+            }
         }
     }
 }
@@ -1335,6 +1494,7 @@ void DatabaseWidget::loadDatabase(bool accepted)
 
     if (accepted) {
         emit databaseAboutToUnlock();
+        setStorageBackend(openWidget->storageBackend());
         replaceDatabase(openWidget->database());
         switchToMainView();
         processAutoOpen();
@@ -1505,11 +1665,15 @@ void DatabaseWidget::unlockDatabase(bool accepted)
 
     emit databaseAboutToUnlock();
     QSharedPointer<Database> db;
+    QSharedPointer<StorageBackend> backend;
     if (senderDialog) {
         db = senderDialog->database();
+        backend = senderDialog->storageBackend();
     } else {
         db = m_databaseOpenWidget->database();
+        backend = m_databaseOpenWidget->storageBackend();
     }
+    setStorageBackend(backend);
     replaceDatabase(db);
 
     restoreGroupEntryFocus(m_groupBeforeLock, m_entryBeforeLock);
@@ -1610,7 +1774,21 @@ void DatabaseWidget::switchToDatabaseReports()
 
 void DatabaseWidget::switchToDatabaseSettings()
 {
+    switchToDatabaseSettings(false);
+}
+
+void DatabaseWidget::switchToDatabaseSettings(bool allowRemote)
+{
+#ifndef KPXC_FEATURE_BROWSER
+    if (isRemoteStorageBackend() && !allowRemote) {
+        showMessage(tr("Bitwarden vault settings are managed on the server."), MessageWidget::Information);
+        return;
+    }
+#else
+    Q_UNUSED(allowRemote);
+#endif
     if (currentMode() != Mode::DatabaseSettingsMode) {
+        m_databaseSettingDialog->setRemoteMode(isRemoteStorageBackend());
         m_databaseSettingDialog->load(m_db);
         setCurrentWidget(m_databaseSettingDialog);
     }
@@ -1618,6 +1796,12 @@ void DatabaseWidget::switchToDatabaseSettings()
 
 void DatabaseWidget::switchToOpenDatabase()
 {
+    if (isBitwardenTab()) {
+        if (currentWidget() != m_databaseOpenWidget) {
+            prepareBitwardenTab(bitwardenVaultUri());
+        }
+        return;
+    }
     if (currentWidget() != m_databaseOpenWidget || m_databaseOpenWidget->filename() != m_db->filePath()) {
         switchToOpenDatabase(m_db->filePath());
     }
@@ -1635,6 +1819,14 @@ void DatabaseWidget::switchToOpenDatabase(const QString& filePath, const QString
     m_databaseOpenWidget->enterKey(password, keyFile);
 }
 
+void DatabaseWidget::prepareBitwardenTab(const QString& bitwardenUri)
+{
+    if (m_databaseOpenWidget) {
+        m_databaseOpenWidget->loadBitwarden(bitwardenUri);
+        setCurrentWidget(m_databaseOpenWidget);
+    }
+}
+
 void DatabaseWidget::switchToEntryEdit()
 {
     auto entry = m_entryView->currentEntry();
@@ -1648,7 +1840,7 @@ void DatabaseWidget::switchToEntryEdit()
 void DatabaseWidget::switchToGroupEdit()
 {
     auto group = m_groupView->currentGroup();
-    if (!group) {
+    if (!group || !canEditCurrentGroup()) {
         return;
     }
 
@@ -1673,7 +1865,7 @@ void DatabaseWidget::switchToDatabaseSecurity()
 
 void DatabaseWidget::switchToRemoteSettings()
 {
-    switchToDatabaseSettings();
+    switchToDatabaseSettings(true);
     m_databaseSettingDialog->showRemoteSettings();
 }
 
@@ -1852,10 +2044,22 @@ void DatabaseWidget::onGroupChanged()
 
 void DatabaseWidget::onDatabaseModified()
 {
+    // A locked tab (e.g. an empty Bitwarden placeholder before unlock) must never autosave.
+    if (isLocked()) {
+        return;
+    }
     refreshSearch();
     m_remoteSettings->loadSettings();
     int autosaveDelayMs = m_db->metadata()->autosaveDelayMin() * 60 * 1000; // min to msec for QTimer
     bool autosaveAfterEveryChangeConfig = config()->get(Config::AutoSaveAfterEveryChange).toBool();
+    if (isSaving()) {
+        // Avoid re-entering save() while a save (especially a remote backend
+        // save running an event loop) is already in progress.
+        if (autosaveAfterEveryChangeConfig && autosaveDelayMs == 0) {
+            m_pendingAutoSave = true;
+        }
+        return;
+    }
     if (autosaveDelayMs > 0 && autosaveAfterEveryChangeConfig) {
         // reset delay when modified
         m_autosaveTimer->start(autosaveDelayMs);
@@ -1875,6 +2079,9 @@ void DatabaseWidget::onAutosaveDelayTimeout()
     const bool autosaveAfterEveryChangeConfig = config()->get(Config::AutoSaveAfterEveryChange).toBool();
     if (!(isAutosaveDelayEnabled && autosaveAfterEveryChangeConfig)) {
         // User might disable the delay/autosave while the timer is running
+        return;
+    }
+    if (isLocked()) {
         return;
     }
     if (!m_blockAutoSave) {
@@ -1949,15 +2156,80 @@ void DatabaseWidget::onEntryChanged(Entry* entry)
     emit entrySelectionChanged();
 }
 
+static bool isInBitwardenCollection(const Group* group, const Group* root)
+{
+    const Group* cur = group;
+    int guard = 0;
+    while (cur && cur != root && guard++ < 64) {
+        const auto* data = cur->customData();
+        if (data->hasKey(QStringLiteral("bitwarden.collectionId"))
+            || data->hasKey(QStringLiteral("bitwarden.organizationId"))) {
+            return true;
+        }
+        cur = cur->parentGroup();
+    }
+    return false;
+}
+
 bool DatabaseWidget::canCloneCurrentGroup() const
 {
-    auto currentGroup = m_groupView->currentGroup();
-    return currentGroup != m_db->rootGroup() && currentGroup != m_db->metadata()->recycleBin();
+    auto group = m_groupView->currentGroup();
+    if (!group || group == m_db->rootGroup() || group == m_db->metadata()->recycleBin()) {
+        return false;
+    }
+    if (isRemoteStorageBackend() && isInBitwardenCollection(group, m_db->rootGroup())) {
+        return false;
+    }
+    return true;
 }
 
 bool DatabaseWidget::canDeleteCurrentGroup() const
 {
-    return currentGroup() != m_db->rootGroup();
+    auto group = currentGroup();
+    if (!group || group == m_db->rootGroup()) {
+        return false;
+    }
+    if (isRemoteStorageBackend()) {
+        const auto* data = group->customData();
+        if (data->hasKey(QStringLiteral("bitwarden.collectionId"))
+            || data->hasKey(QStringLiteral("bitwarden.organizationId"))
+            || data->hasKey(QStringLiteral("bitwarden.recycleBin")) || group->isRecycled()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool DatabaseWidget::canCreateSubgroupInCurrentGroup() const
+{
+    auto group = currentGroup();
+    if (!group || isRecycleBinSelected()) {
+        return false;
+    }
+    if (isRemoteStorageBackend() && isInBitwardenCollection(group, m_db->rootGroup())) {
+        return false;
+    }
+    return true;
+}
+
+bool DatabaseWidget::canEditCurrentGroup() const
+{
+    auto group = currentGroup();
+    if (!group) {
+        return false;
+    }
+    if (isRemoteStorageBackend()) {
+        if (group == m_db->rootGroup() || isRecycleBinSelected()) {
+            return false;
+        }
+        const auto* data = group->customData();
+        if (data->hasKey(QStringLiteral("bitwarden.collectionId"))
+            || data->hasKey(QStringLiteral("bitwarden.organizationId"))
+            || data->hasKey(QStringLiteral("bitwarden.recycleBin"))) {
+            return false;
+        }
+    }
+    return true;
 }
 
 Group* DatabaseWidget::currentGroup() const
@@ -2034,7 +2306,7 @@ bool DatabaseWidget::lock()
     }
 
     // Don't try to lock the database while saving, this will cause a deadlock
-    if (m_db->isSaving()) {
+    if (isSaving()) {
         QTimer::singleShot(200, this, SLOT(lock()));
         return false;
     }
@@ -2134,12 +2406,25 @@ bool DatabaseWidget::lock()
     sshAgent()->databaseLocked(m_db);
 #endif
 
+    const bool remoteBackend = isRemoteStorageBackend();
+    const QString bitwardenUri = remoteBackend ? bitwardenVaultUri() : QString();
+    const QString prevName = m_db->metadata()->name();
     endSearch();
     clearAllWidgets();
     switchToOpenDatabase(m_db->filePath());
+    if (remoteBackend) {
+        m_databaseOpenWidget->loadBitwarden(bitwardenUri);
+    }
 
     auto newDb = QSharedPointer<Database>::create(m_db->filePath());
     newDb->open(nullptr);
+    if (remoteBackend) {
+        newDb->metadata()->setName(prevName.isEmpty() ? tr("Bitwarden Vault") : prevName);
+    }
+    if (remoteBackend && m_storageBackend) {
+        m_storageBackend->lock();
+    }
+    setStorageBackend({});
     replaceDatabase(newDb);
 
     m_attemptingLock = false;
@@ -2150,6 +2435,12 @@ bool DatabaseWidget::lock()
 
 void DatabaseWidget::reloadDatabaseFile(bool triggeredBySave)
 {
+    if (isRemoteStorageBackend()) {
+        if (!triggeredBySave) {
+            syncStorage();
+        }
+        return;
+    }
     if (triggeredBySave) {
         // not a failed save attempt due to file locking
         m_saveAttempts = 0;
@@ -2503,8 +2794,15 @@ bool DatabaseWidget::save()
         return false;
     }
 
-    // Read-only and new databases ask for filename
-    if (m_db->filePath().isEmpty()) {
+    // Coalesce concurrent/re-entrant save calls while a save is already running.
+    if (m_isSaving) {
+        m_pendingAutoSave = true;
+        return true;
+    }
+
+    // Read-only and new databases ask for filename. Remote backends (Bitwarden)
+    // keep their vault on the server and save through the storage backend instead.
+    if (m_db->filePath().isEmpty() && !isRemoteStorageBackend()) {
         return saveAs();
     }
 
@@ -2518,10 +2816,19 @@ bool DatabaseWidget::save()
         m_blockAutoSave = false;
         m_autosaveTimer->stop(); // stop autosave delay to avoid triggering another save
         hideMessage();
+        if (m_pendingAutoSave) {
+            m_pendingAutoSave = false;
+            QTimer::singleShot(0, this, [this]() {
+                if (m_db && m_db->isModified() && !isLocked() && !isSaving()) {
+                    save();
+                }
+            });
+        }
         return true;
     }
+    m_pendingAutoSave = false;
 
-    if (m_saveAttempts > 2 && config()->get(Config::UseAtomicSaves).toBool()) {
+    if (!isRemoteStorageBackend() && m_saveAttempts > 2 && config()->get(Config::UseAtomicSaves).toBool()) {
         // Saving failed 3 times, issue a warning and attempt to resolve
         auto result = MessageBox::question(this,
                                            tr("Disable safe saves?"),
@@ -2564,6 +2871,23 @@ bool DatabaseWidget::saveAs()
         return false;
     }
 
+    // Remote vaults cannot be written to a local KDBX file; export the vault
+    // contents instead so the action remains meaningful.
+    if (isRemoteStorageBackend()) {
+        const QString fileName = fileDialog()->getSaveFileName(
+            this, tr("Export Bitwarden vault"), FileDialog::getLastDir("json"), tr("JSON file") + " (*.json)");
+        if (fileName.isEmpty()) {
+            return false;
+        }
+        QString error;
+        if (!m_storageBackend->exportVault(fileName, QStringLiteral("json"), &error)) {
+            showErrorMessage(tr("Exporting the vault failed: %1").arg(error));
+            return false;
+        }
+        FileDialog::saveLastDir("json", fileName, true);
+        return true;
+    }
+
     QString oldFilePath = m_db->filePath();
     if (!QFileInfo::exists(oldFilePath)) {
         QString defaultFileName = config()->get(Config::DefaultDatabaseFileName).toString();
@@ -2577,7 +2901,8 @@ bool DatabaseWidget::saveAs()
     bool ok = false;
     if (!newFilePath.isEmpty()) {
         QString errorMessage;
-        if (!performSave(errorMessage, newFilePath)) {
+        ok = performSave(errorMessage, newFilePath);
+        if (!ok) {
             showMessage(tr("Writing the database failed: %1").arg(errorMessage),
                         MessageWidget::Error,
                         true,
@@ -2590,6 +2915,7 @@ bool DatabaseWidget::saveAs()
 
 bool DatabaseWidget::performSave(QString& errorMessage, const QString& fileName)
 {
+    m_isSaving = true;
     QPointer<QWidget> focusWidget(qApp->focusWidget());
 
     // Lock out interactions
@@ -2599,40 +2925,50 @@ bool DatabaseWidget::performSave(QString& errorMessage, const QString& fileName)
     }
     QApplication::processEvents();
 
-    Database::SaveAction saveAction = Database::Atomic;
-    if (!config()->get(Config::UseAtomicSaves).toBool()) {
-        if (config()->get(Config::UseDirectWriteSaves).toBool()) {
-            saveAction = Database::DirectWrite;
-        } else {
-            saveAction = Database::TempFile;
+    bool ok;
+    if (isRemoteStorageBackend()) {
+        // Bitwarden and other remote backends persist to their vault; local file
+        // saving/backup settings do not apply here.
+        StorageCommitOptions options;
+        ok = m_storageBackend->save(options, &errorMessage);
+        if (ok) {
+            emit databaseSaved();
         }
-    }
-
-    QString backupFilePath;
-    if (config()->get(Config::BackupBeforeSave).toBool()) {
-        backupFilePath = config()->get(Config::BackupFilePathPattern).toString();
-        // Fall back to default
-        if (backupFilePath.isEmpty()) {
-            backupFilePath = config()->getDefault(Config::BackupFilePathPattern).toString();
-        }
-
-        QFileInfo dbFileInfo(m_db->filePath());
-        backupFilePath = Tools::substituteBackupFilePath(backupFilePath, dbFileInfo.canonicalFilePath());
-        if (!backupFilePath.isNull()) {
-            // Note that we cannot guarantee that backupFilePath is actually a valid filename. QT currently provides
-            // no function for this. Moreover, we don't check if backupFilePath is a file and not a directory.
-            // If this isn't the case, just let the backup fail.
-            if (QDir::isRelativePath(backupFilePath)) {
-                backupFilePath = QDir::cleanPath(dbFileInfo.absolutePath() + QDir::separator() + backupFilePath);
+    } else {
+        Database::SaveAction saveAction = Database::Atomic;
+        if (!config()->get(Config::UseAtomicSaves).toBool()) {
+            if (config()->get(Config::UseDirectWriteSaves).toBool()) {
+                saveAction = Database::DirectWrite;
+            } else {
+                saveAction = Database::TempFile;
             }
         }
-    }
 
-    bool ok;
-    if (fileName.isEmpty()) {
-        ok = m_db->save(saveAction, backupFilePath, &errorMessage);
-    } else {
-        ok = m_db->saveAs(fileName, saveAction, backupFilePath, &errorMessage);
+        QString backupFilePath;
+        if (config()->get(Config::BackupBeforeSave).toBool()) {
+            backupFilePath = config()->get(Config::BackupFilePathPattern).toString();
+            // Fall back to default
+            if (backupFilePath.isEmpty()) {
+                backupFilePath = config()->getDefault(Config::BackupFilePathPattern).toString();
+            }
+
+            QFileInfo dbFileInfo(m_db->filePath());
+            backupFilePath = Tools::substituteBackupFilePath(backupFilePath, dbFileInfo.canonicalFilePath());
+            if (!backupFilePath.isNull()) {
+                // Note that we cannot guarantee that backupFilePath is actually a valid filename. QT currently provides
+                // no function for this. Moreover, we don't check if the file is a file and not a directory.
+                // If this isn't the case, just let the backup fail.
+                if (QDir::isRelativePath(backupFilePath)) {
+                    backupFilePath = QDir::cleanPath(dbFileInfo.absolutePath() + QDir::separator() + backupFilePath);
+                }
+            }
+        }
+
+        if (fileName.isEmpty()) {
+            ok = m_db->save(saveAction, backupFilePath, &errorMessage);
+        } else {
+            ok = m_db->saveAs(fileName, saveAction, backupFilePath, &errorMessage);
+        }
     }
 
     // Return control
@@ -2644,6 +2980,7 @@ bool DatabaseWidget::performSave(QString& errorMessage, const QString& fileName)
         focusWidget->setFocus();
     }
 
+    m_isSaving = false;
     return ok;
 }
 
@@ -2654,6 +2991,21 @@ bool DatabaseWidget::performSave(QString& errorMessage, const QString& fileName)
  */
 bool DatabaseWidget::saveBackup()
 {
+    if (isRemoteStorageBackend()) {
+        const QString fileName = fileDialog()->getSaveFileName(
+            this, tr("Save Bitwarden vault backup"), FileDialog::getLastDir("backup"), tr("JSON file") + " (*.json)");
+        if (fileName.isEmpty()) {
+            return false;
+        }
+        QString error;
+        if (!m_storageBackend->exportVault(fileName, QStringLiteral("json"), &error)) {
+            showErrorMessage(error.isEmpty() ? tr("Failed to save backup database.") : error);
+            return false;
+        }
+        FileDialog::saveLastDir("backup", fileName, true);
+        return true;
+    }
+
     QString oldFilePath = m_db->filePath();
     if (!QFileInfo::exists(oldFilePath)) {
         QString defaultFileName = config()->get(Config::DefaultDatabaseFileName).toString();

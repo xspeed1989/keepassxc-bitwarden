@@ -65,14 +65,17 @@ public slots:
 
     DatabaseWidget* newDatabase();
     void openDatabase();
+    void openBitwardenDatabase();
     void mergeDatabase();
     void importFile();
     bool saveDatabase(int index = -1);
     bool saveDatabaseAs(int index = -1);
     bool saveDatabaseBackup(int index = -1);
+    bool syncDatabase(int index = -1);
     void exportToCsv();
     void exportToHtml();
     void exportToXML();
+    void exportToJson();
 
     bool lockDatabases();
     void lockDatabasesDelayed();
@@ -119,6 +122,7 @@ private slots:
 private:
     QSharedPointer<Database> execNewDatabaseWizard();
     void updateLastDatabases(const QSharedPointer<Database>& database);
+    void updateLastDatabases(const QString& location);
     bool warnOnExport();
     void displayUnlockDialog();
 

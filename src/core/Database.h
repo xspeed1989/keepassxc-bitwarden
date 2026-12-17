@@ -101,6 +101,7 @@ public:
     void releaseData();
 
     bool isInitialized() const;
+    void setRemoteInitialized(bool initialized);
     bool isModified() const;
     bool hasNonDataChanges() const;
     bool isSaving();
@@ -255,6 +256,7 @@ private:
     bool m_hasNonDataChange = false;
     QString m_keyError;
     bool m_isTemporaryDatabase = false;
+    bool m_remoteInitialized = false;
 
     QStringList m_commonUsernames;
     QStringList m_tagList;

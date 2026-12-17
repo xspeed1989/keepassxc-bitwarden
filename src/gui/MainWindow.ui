@@ -238,6 +238,7 @@
      <addaction name="actionExportCsv"/>
      <addaction name="actionExportHtml"/>
      <addaction name="actionExportXML"/>
+     <addaction name="actionExportJson"/>
     </widget>
     <widget class="QMenu" name="menuRemoteSync">
      <property name="title">
@@ -247,10 +248,12 @@
     </widget>
     <addaction name="actionDatabaseNew"/>
     <addaction name="actionDatabaseOpen"/>
+    <addaction name="actionDatabaseOpenBitwarden"/>
     <addaction name="menuRecentDatabases"/>
     <addaction name="actionDatabaseSave"/>
     <addaction name="actionDatabaseSaveAs"/>
     <addaction name="actionDatabaseSaveBackup"/>
+    <addaction name="actionDatabaseSync"/>
     <addaction name="actionDatabaseClose"/>
     <addaction name="separator"/>
     <addaction name="actionLockDatabase"/>
@@ -490,6 +493,14 @@
    </property>
    <property name="shortcut">
     <string notr="true">Ctrl+O</string>
+   </property>
+  </action>
+  <action name="actionDatabaseOpenBitwarden">
+   <property name="text">
+    <string>&amp;Open Bitwarden Vault…</string>
+   </property>
+   <property name="toolTip">
+    <string>Open Bitwarden Vault</string>
    </property>
   </action>
   <action name="actionDatabaseSave">
@@ -961,6 +972,14 @@
     <string>Copy Notes</string>
    </property>
   </action>
+  <action name="actionExportJson">
+   <property name="text">
+    <string>&amp;JSON File…</string>
+   </property>
+   <property name="toolTip">
+    <string>Export to JSON</string>
+   </property>
+  </action>
   <action name="actionExportCsv">
    <property name="text">
     <string>&amp;CSV File…</string>
@@ -1106,6 +1125,14 @@
    </property>
    <property name="toolTip">
     <string>Save Database Backup</string>
+   </property>
+  </action>
+  <action name="actionDatabaseSync">
+   <property name="text">
+    <string>&amp;Synchronize Vault</string>
+   </property>
+   <property name="toolTip">
+    <string>Synchronize remote vault</string>
    </property>
   </action>
   <action name="actionEntryAddToAgent">

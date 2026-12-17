@@ -213,6 +213,13 @@ public:
         Messages_NoLegacyKeyFileWarning,
         Messages_HidePreReleaseWarning,
 
+        Bitwarden_SelfHosted,
+        Bitwarden_ServerUrl,
+        Bitwarden_Username,
+        Bitwarden_AuthMethod,
+        Bitwarden_IgnoreSslErrors,
+        Bitwarden_SyncInterval,
+
         // Special internal value
         Deleted
     };

@@ -136,6 +136,13 @@
       </widget>
      </item>
      <item>
+      <widget class="QPushButton" name="buttonOpenBitwarden">
+       <property name="text">
+        <string>Open Bitwarden Vault</string>
+       </property>
+      </widget>
+     </item>
+     <item>
       <widget class="QPushButton" name="buttonImport">
        <property name="text">
         <string>Import File</string>
@@ -195,6 +202,7 @@
   </layout>
  </widget>
  <tabstops>
+  <tabstop>buttonOpenBitwarden</tabstop>
   <tabstop>buttonImport</tabstop>
   <tabstop>recentListWidget</tabstop>
  </tabstops>

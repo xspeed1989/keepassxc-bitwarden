@@ -1,4 +1,19 @@
-# <img src="https://keepassxc.org/assets/img/keepassxc.svg" width="40" height="40"/> KeePassXC
+# <img src="https://keepassxc.org/assets/img/keepassxc.svg" width="40" height="40"/> KeePassXC-Bitwarden
+
+> **Fork of [keepassxreboot/keepassxc](https://github.com/keepassxreboot/keepassxc) with native Bitwarden & Vaultwarden storage backend support.**
+
+## Bitwarden / Vaultwarden Support
+
+This fork extends KeePassXC with a pluggable storage backend architecture (`src/storage/`) so you can open, edit, sync, and use Bitwarden Cloud or self-hosted Bitwarden / Vaultwarden vaults directly inside the native KeePassXC UI alongside standard `.kdbx` databases:
+
+* **Full Vault CRUD & Sync**: Open/unlock with Master Password or API Key (with 2FA support), self-hosted server URL & optional TLS bypass, manual & automatic periodic sync, and startup session restore (`bitwarden://` recent vaults & reopen on launch).
+* **Official Bitwarden Client Compatible Encryption**: Uses raw 64-byte AES-256-CBC + HMAC-SHA256 keys (`userKey`, per-cipher keys, attachment keys, and PKCS#8 DER organization private keys), plus Vaultwarden 1.37+ `encryptedFor` support.
+* **Complete Item Mapping**: Logins (multiple URIs, TOTP, password history), Passkeys (WebAuthn / FIDO2 with full official schema), Secure Notes, Cards, Identities, SSH Keys, custom fields (protected & duplicate names), favorites, and binary attachments.
+* **Folders, Collections & Recycle Bin**: Nested folders, Organization collections (including *Move to Collection*), soft-delete to Recycle Bin, Restore across lock/restart, and permanent Empty Recycle Bin.
+* **KeePassXC-Browser Integration & Local Encrypted State**: Deterministic vault/entry UUIDs keep browser association stable across sync and restart; custom favicons and browser metadata are persisted locally in an encrypted per-vault `.bwstate` file (`0600`, encrypted with the vault's `userKey`).
+* **Automated Test Coverage**: Includes `teststoragebackend` and full GUI end-to-end tests (`testguibitwarden`) against an in-process strict Vaultwarden mock server.
+
+---
 
 [![OpenSSF Best Practices](https://bestpractices.coreinfrastructure.org/projects/6326/badge)](https://bestpractices.coreinfrastructure.org/projects/6326)
 [![TeamCity Build Status](https://ci.keepassxc.org/app/rest/builds/buildType:\(project:KeepassXC\)/statusIcon)](https://ci.keepassxc.org/?guest=1)
