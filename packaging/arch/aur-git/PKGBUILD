@@ -1,0 +1,80 @@
+# Maintainer: Allen <xspeed1989@gmail.com>
+
+_repo=keepassxc-bitwarden
+pkgname=keepassxc-bitwarden-git
+pkgver=2.8.0.beta1.r63.gc774b894
+pkgrel=1
+pkgdesc="Cross-platform password manager (KeePassXC fork with native Bitwarden / Vaultwarden backend, git version)"
+arch=('x86_64')
+url="https://github.com/xspeed1989/${_repo}"
+license=('GPL-2.0-only OR GPL-3.0-only OR LGPL-2.1-only')
+depends=(
+  'botan'
+  'glibc'
+  'hicolor-icon-theme'
+  'keyutils'
+  'libgcc'
+  'libstdc++'
+  'libusb'
+  'libx11'
+  'libxi'
+  'libxkbcommon'
+  'libxtst'
+  'minizip'
+  'pcsclite'
+  'qrencode'
+  'qt6-base'
+  'qt6-svg'
+  'readline'
+  'zlib'
+)
+makedepends=(
+  'cmake'
+  'git'
+  'ninja'
+  'qt6-tools'
+)
+optdepends=(
+  'xclip: keepassxc-cli clipboard support under X server'
+  'wl-clipboard: keepassxc-cli clipboard support under Wayland'
+)
+provides=(
+  'keepassxc'
+  'keepassxc-bitwarden'
+  'org.freedesktop.secrets'
+)
+conflicts=(
+  'keepassxc'
+  'keepassxc-bitwarden'
+)
+source=("${_repo}::git+${url}.git#branch=develop")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "${_repo}"
+  git describe --long --tags --abbrev=7 | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
+}
+
+build() {
+  cmake -B build -S "${_repo}" -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DKEEPASSXC_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DKPXC_FEATURE_BROWSER=ON \
+    -DKPXC_FEATURE_SSHAGENT=ON \
+    -DKPXC_FEATURE_FDOSECRETS=ON \
+    -DKPXC_FEATURE_NETWORK=ON \
+    -DKPXC_FEATURE_UPDATES=OFF \
+    -DKPXC_FEATURE_DOCS=OFF \
+    -DWITH_X11=ON \
+    -DWITH_TESTS=OFF
+
+  cmake --build build
+}
+
+package() {
+  DESTDIR="${pkgdir}" cmake --install build
+
+  install -Dm644 "${_repo}/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+  install -Dm644 "${_repo}/CHANGELOG.md" "${pkgdir}/usr/share/doc/${pkgname}/CHANGELOG.md"
+}

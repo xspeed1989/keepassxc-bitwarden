@@ -1,0 +1,850 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build & publish (e.g. v2.8.0 or v2.8.0-bitwarden.1). Leave empty to run a dry-run build without publishing a GitHub Release.'
+        required: false
+        type: string
+      draft:
+        description: 'Create GitHub Release as a draft'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}-${{ inputs.tag || 'default' }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare release metadata
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      base_version: ${{ steps.meta.outputs.base_version }}
+      cmake_version: ${{ steps.meta.outputs.cmake_version }}
+      deb_version: ${{ steps.meta.outputs.deb_version }}
+      rpm_version: ${{ steps.meta.outputs.rpm_version }}
+      rpm_release: ${{ steps.meta.outputs.rpm_release }}
+      arch_pkgver: ${{ steps.meta.outputs.arch_pkgver }}
+      checkout_ref: ${{ steps.meta.outputs.checkout_ref }}
+      git_sha: ${{ steps.meta.outputs.git_sha }}
+      full_sha: ${{ steps.meta.outputs.full_sha }}
+      should_publish: ${{ steps.meta.outputs.should_publish }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version and packaging metadata
+        id: meta
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          GITHUB_REF_FULL: ${{ github.ref }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            TAG="$REF_NAME"
+            CHECKOUT_REF="$GITHUB_REF_FULL"
+            SHOULD_PUBLISH="true"
+          elif [[ -n "$INPUT_TAG" ]]; then
+            TAG="$INPUT_TAG"
+            if git rev-parse --verify --quiet "refs/tags/${TAG}" >/dev/null; then
+              CHECKOUT_REF="refs/tags/${TAG}"
+            else
+              CHECKOUT_REF="$GITHUB_REF_FULL"
+            fi
+            SHOULD_PUBLISH="true"
+          else
+            MAJOR=$(sed -n 's/^set(KEEPASSXC_VERSION_MAJOR "\([0-9]*\)")/\1/p' CMakeLists.txt)
+            MINOR=$(sed -n 's/^set(KEEPASSXC_VERSION_MINOR "\([0-9]*\)")/\1/p' CMakeLists.txt)
+            PATCH=$(sed -n 's/^set(KEEPASSXC_VERSION_PATCH "\([0-9]*\)")/\1/p' CMakeLists.txt)
+            SHORT=$(git rev-parse --short=7 HEAD)
+            TAG="v${MAJOR}.${MINOR}.${PATCH}-dev.${SHORT}"
+            CHECKOUT_REF="$GITHUB_REF_FULL"
+            SHOULD_PUBLISH="false"
+          fi
+
+          FULL_SHA=$(git rev-parse "${CHECKOUT_REF}^{commit}")
+          GIT_SHA=$(git rev-parse --short=7 "${FULL_SHA}")
+
+          VERSION="${TAG#v}"
+          BASE_VERSION="${VERSION%%-*}"
+          SUFFIX=""
+          if [[ "$VERSION" == *-* ]]; then
+            SUFFIX="${VERSION#*-}"
+          fi
+
+          if [[ "${VERSION,,}" =~ (alpha|beta|rc|dev|snapshot) ]]; then
+            IS_PRERELEASE="true"
+            CMAKE_VERSION="${VERSION}"
+          else
+            IS_PRERELEASE="false"
+            # KeePassXC's CMakeLists.txt forces KEEPASSXC_BUILD_TYPE=Snapshot when OVERRIDE_VERSION
+            # contains non-numeric characters; keep numeric base version for stable releases.
+            CMAKE_VERSION="${BASE_VERSION}"
+          fi
+
+          # Debian version: no underscores allowed; append -1 Debian revision
+          DEB_VERSION="${VERSION//_/.}-1"
+
+          # RPM version cannot contain '-'; move any suffix into Release
+          RPM_VERSION="${BASE_VERSION//_/.}"
+          if [[ -n "$SUFFIX" ]]; then
+            RPM_RELEASE="1.${SUFFIX//[-_]/.}"
+          else
+            RPM_RELEASE="1"
+          fi
+
+          # Arch pkgver cannot contain '-' (matches packaging/arch/PKGBUILD contract)
+          ARCH_PKGVER="${VERSION//-/.}"
+
+          {
+            echo "tag=${TAG}"
+            echo "version=${VERSION}"
+            echo "base_version=${BASE_VERSION}"
+            echo "cmake_version=${CMAKE_VERSION}"
+            echo "deb_version=${DEB_VERSION}"
+            echo "rpm_version=${RPM_VERSION}"
+            echo "rpm_release=${RPM_RELEASE}"
+            echo "arch_pkgver=${ARCH_PKGVER}"
+            echo "checkout_ref=${CHECKOUT_REF}"
+            echo "git_sha=${GIT_SHA}"
+            echo "full_sha=${FULL_SHA}"
+            echo "should_publish=${SHOULD_PUBLISH}"
+            echo "is_prerelease=${IS_PRERELEASE}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Resolved release metadata:"
+          echo "  tag=${TAG} version=${VERSION} cmake_version=${CMAKE_VERSION}"
+          echo "  deb=${DEB_VERSION} rpm=${RPM_VERSION}-${RPM_RELEASE} arch=${ARCH_PKGVER}"
+          echo "  ref=${CHECKOUT_REF} sha=${GIT_SHA} publish=${SHOULD_PUBLISH} prerelease=${IS_PRERELEASE}"
+
+  build-windows:
+    name: Build Windows (x64 MSI & Portable ZIP)
+    needs: prepare
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ runner.temp }}\vcpkg-bincache
+      VCPKG_TARGET_TRIPLET: x64-windows
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
+
+      - name: Strip local v* tags from HEAD for CMake version override
+        shell: pwsh
+        run: |
+          # Upstream CMakeLists.txt runs `git tag --points-at HEAD` and assigns it directly to
+          # OVERRIDE_VERSION, which breaks WiX if the tag starts with 'v' (e.g. v2.8.0).
+          git tag --points-at HEAD | ForEach-Object {
+            if ($_ -and $_.Trim() -ne "") {
+              git tag -d $_.Trim()
+            }
+          }
+
+      - name: Set up MSVC (x64)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Set up Ruby for Asciidoctor docs
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+
+      - name: Install Asciidoctor
+        shell: pwsh
+        run: |
+          gem install --no-document asciidoctor
+          if ($LASTEXITCODE -ne 0) { throw "gem install asciidoctor failed with exit code $LASTEXITCODE" }
+          asciidoctor --version
+          if ($LASTEXITCODE -ne 0) { throw "asciidoctor --version failed with exit code $LASTEXITCODE" }
+
+      - name: Add WiX Toolset v3 to PATH
+        shell: pwsh
+        run: |
+          $candidates = @(
+            $(if ($env:WIX) { Join-Path $env:WIX "bin" }),
+            "C:\Program Files (x86)\WiX Toolset v3.14\bin",
+            "C:\Program Files (x86)\WiX Toolset v3.11\bin"
+          )
+          $wixBin = $candidates | Where-Object { $_ -and (Test-Path (Join-Path $_ "candle.exe")) } | Select-Object -First 1
+          if (-not $wixBin) {
+            choco install wixtoolset --version=3.14.1 -y --no-progress
+            $wixBin = "C:\Program Files (x86)\WiX Toolset v3.14\bin"
+          }
+          if (-not (Test-Path (Join-Path $wixBin "candle.exe"))) {
+            throw "WiX Toolset v3 (candle.exe/light.exe/heat.exe) not found."
+          }
+          Write-Host "Using WiX Toolset: $wixBin"
+          $wixBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Install Qt 6 (MSVC 2022 x64)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          target: 'desktop'
+          arch: 'win64_msvc2022_64'
+          modules: 'qtimageformats'
+          cache: true
+
+      - name: Cache vcpkg binary artifacts
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-x64-windows-${{ hashFiles('vcpkg.json') }}
+          restore-keys: |
+            vcpkg-x64-windows-
+
+      - name: Ensure vcpkg baseline commit is available
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+          $vcpkgRoot = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { "C:\vcpkg" }
+          if (-not (Test-Path (Join-Path $vcpkgRoot "scripts\buildsystems\vcpkg.cmake"))) {
+            throw "vcpkg installation not found at $vcpkgRoot"
+          }
+          $baseline = (Get-Content -Raw vcpkg.json | ConvertFrom-Json).'builtin-baseline'
+          git -C $vcpkgRoot cat-file -e "$baseline^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "Fetching vcpkg baseline commit $baseline..."
+            git -C $vcpkgRoot fetch --depth=1 origin $baseline
+            if ($LASTEXITCODE -ne 0) { throw "Failed to fetch vcpkg baseline commit $baseline" }
+          }
+          echo "VCPKG_ROOT_RESOLVED=$vcpkgRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Configure CMake
+        shell: pwsh
+        run: |
+          $qtDir = ($env:Qt6_DIR) -replace '\\', '/'
+          $vcpkgToolchain = (Join-Path $env:VCPKG_ROOT_RESOLVED "scripts\buildsystems\vcpkg.cmake") -replace '\\', '/'
+
+          # Invoke Asciidoctor via ruby.exe + script path rather than asciidoctor.bat so Ninja's
+          # `cmd.exe /C "... && ... && ..."` chaining does not exit after the first .bat call.
+          $rubyExe = (Get-Command ruby.exe).Source -replace '\\', '/'
+          $asciidoctorBat = (Get-Command asciidoctor.bat -ErrorAction SilentlyContinue)
+          if ($asciidoctorBat) {
+            $asciidoctorScript = (Join-Path (Split-Path $asciidoctorBat.Source) "asciidoctor") -replace '\\', '/'
+          } else {
+            $asciidoctorScript = (Get-Command asciidoctor).Source -replace '\\', '/'
+          }
+          if (-not (Test-Path $asciidoctorScript)) {
+            throw "Asciidoctor Ruby script not found at $asciidoctorScript"
+          }
+
+          cmake -S . -B build -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_TOOLCHAIN_FILE="$vcpkgToolchain" `
+            -DVCPKG_TARGET_TRIPLET=x64-windows `
+            -DX_VCPKG_APPLOCAL_DEPS_INSTALL=ON `
+            -DQt6_DIR="$qtDir/lib/cmake/Qt6" `
+            "-DASCIIDOCTOR_EXE:STRING=$rubyExe;$asciidoctorScript" `
+            -DKEEPASSXC_BUILD_TYPE=Release `
+            -DOVERRIDE_VERSION="${{ needs.prepare.outputs.cmake_version }}" `
+            -DGIT_HEAD_OVERRIDE="${{ needs.prepare.outputs.git_sha }}" `
+            -DKPXC_FEATURE_BROWSER=ON `
+            -DKPXC_FEATURE_SSHAGENT=ON `
+            -DKPXC_FEATURE_NETWORK=ON `
+            -DKPXC_FEATURE_UPDATES=OFF `
+            -DKPXC_FEATURE_DOCS=ON `
+            -DWITH_TESTS=OFF
+          if ($LASTEXITCODE -ne 0) { throw "CMake configure failed with exit code $LASTEXITCODE" }
+
+      - name: Build KeePassXC
+        shell: pwsh
+        run: |
+          cmake --build build --parallel
+          if ($LASTEXITCODE -ne 0) { throw "CMake build failed with exit code $LASTEXITCODE" }
+
+      - name: Package Windows MSI installer and Portable ZIP
+        shell: pwsh
+        run: |
+          Push-Location build
+          cpack -G "ZIP;WIX"
+          $cpackExit = $LASTEXITCODE
+          Pop-Location
+          if ($cpackExit -ne 0) { throw "CPack failed with exit code $cpackExit" }
+
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $msi = Get-ChildItem -Path build -Filter "*.msi" | Select-Object -First 1
+          $zip = Get-ChildItem -Path build -Filter "*.zip" | Select-Object -First 1
+          if (-not $msi -or -not $zip) {
+            Get-ChildItem build
+            throw "Expected both .msi and .zip artifacts from CPack."
+          }
+
+          $version = "${{ needs.prepare.outputs.version }}"
+          $outMsi = "dist/KeePassXC-Bitwarden-$version-Win64.msi"
+          $outZip = "dist/KeePassXC-Bitwarden-$version-Win64-Portable.zip"
+          Copy-Item $msi.FullName $outMsi
+          Copy-Item $zip.FullName $outZip
+
+          Write-Host "Packaged Windows artifacts:"
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Verify Windows package contents
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $version = "${{ needs.prepare.outputs.version }}"
+          $zipPath = (Resolve-Path "dist/KeePassXC-Bitwarden-$version-Win64-Portable.zip").Path
+          $msiPath = (Resolve-Path "dist/KeePassXC-Bitwarden-$version-Win64.msi").Path
+
+          if ((Get-Item $msiPath).Length -lt 1MB) {
+            throw "MSI installer is unexpectedly small: $msiPath"
+          }
+
+          $archive = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+          try {
+            $entries = $archive.Entries | ForEach-Object { $_.FullName -replace '^[^/]+/', '' }
+          } finally {
+            $archive.Dispose()
+          }
+
+          $required = @(
+            'KeePassXC.exe',
+            'keepassxc-proxy.exe',
+            'keepassxc-cli.exe',
+            'Qt6Core.dll',
+            'Qt6Widgets.dll',
+            'Qt6Network.dll',
+            'botan-3.dll',
+            'platforms/qwindows.dll',
+            'share/translations/keepassxc_zh_CN.qm',
+            'share/docs/KeePassXC_GettingStarted.html',
+            '.portable'
+          )
+          $missing = $required | Where-Object { $entries -notcontains $_ }
+          if ($missing) {
+            throw "Missing required files in Portable ZIP: $($missing -join ', ')"
+          }
+          $tlsPlugins = $entries | Where-Object { $_ -like 'tls/*.dll' }
+          if (-not $tlsPlugins) {
+            throw "Missing Qt6 TLS backend plugin (tls/*.dll) in Portable ZIP."
+          }
+          Write-Host "Verified Portable ZIP ($($entries.Count) entries, TLS plugins: $($tlsPlugins -join ', '))."
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/*
+          if-no-files-found: error
+
+  build-deb:
+    name: Build Debian / Ubuntu (.deb amd64)
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            asciidoctor \
+            build-essential \
+            cmake \
+            dpkg-dev \
+            fakeroot \
+            libbotan-3-dev \
+            libkeyutils-dev \
+            libminizip-dev \
+            libpcsclite-dev \
+            libqrencode-dev \
+            libreadline-dev \
+            libusb-1.0-0-dev \
+            libxi-dev \
+            libxkbcommon-dev \
+            libxtst-dev \
+            ninja-build \
+            pkg-config \
+            qt6-base-dev \
+            qt6-base-dev-tools \
+            qt6-l10n-tools \
+            qt6-svg-dev \
+            qt6-tools-dev \
+            zlib1g-dev
+
+      - name: Configure and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1; then
+            git tag --points-at HEAD | xargs -r git tag -d
+          fi
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DKEEPASSXC_BUILD_TYPE=Release \
+            -DKEEPASSXC_DIST_TYPE=Native \
+            -DOVERRIDE_VERSION="${{ needs.prepare.outputs.cmake_version }}" \
+            -DGIT_HEAD_OVERRIDE="${{ needs.prepare.outputs.git_sha }}" \
+            -DKPXC_FEATURE_BROWSER=ON \
+            -DKPXC_FEATURE_SSHAGENT=ON \
+            -DKPXC_FEATURE_FDOSECRETS=ON \
+            -DKPXC_FEATURE_NETWORK=ON \
+            -DKPXC_FEATURE_UPDATES=OFF \
+            -DKPXC_FEATURE_DOCS=ON \
+            -DWITH_X11=ON \
+            -DWITH_TESTS=OFF
+
+          cmake --build build --parallel "$(nproc)"
+
+      - name: Assemble .deb package
+        shell: bash
+        env:
+          DEB_VERSION: ${{ needs.prepare.outputs.deb_version }}
+          BASE_VERSION: ${{ needs.prepare.outputs.base_version }}
+        run: |
+          set -euo pipefail
+          PKGDIR="${PWD}/deb-pkg"
+          rm -rf "$PKGDIR" dist
+          mkdir -p "$PKGDIR/DEBIAN" dist
+
+          DESTDIR="$PKGDIR" cmake --install build --strip
+
+          install -Dm644 COPYING "$PKGDIR/usr/share/doc/keepassxc-bitwarden/copyright"
+          install -Dm644 README.md "$PKGDIR/usr/share/doc/keepassxc-bitwarden/README.md"
+          install -Dm644 CHANGELOG.md "$PKGDIR/usr/share/doc/keepassxc-bitwarden/CHANGELOG.md"
+
+          # Compute exact runtime shared-library dependencies via dpkg-shlibdeps
+          SHLIBS_CTX=$(mktemp -d)
+          mkdir -p "$SHLIBS_CTX/debian"
+          cat > "$SHLIBS_CTX/debian/control" <<'EOF'
+          Source: keepassxc-bitwarden
+
+          Package: keepassxc-bitwarden
+          Architecture: amd64
+          EOF
+          SHLIBS_DEPENDS=$(cd "$SHLIBS_CTX" && dpkg-shlibdeps -O \
+            "$PKGDIR/usr/bin/keepassxc" \
+            "$PKGDIR/usr/bin/keepassxc-cli" \
+            "$PKGDIR/usr/bin/keepassxc-proxy" \
+            | sed -n 's/^shlibs:Depends=//p')
+          rm -rf "$SHLIBS_CTX"
+          if [[ -z "$SHLIBS_DEPENDS" ]]; then
+            echo "ERROR: dpkg-shlibdeps returned empty dependency list." >&2
+            exit 1
+          fi
+
+          INSTALLED_SIZE=$(du -sk "$PKGDIR/usr" | awk '{print $1}')
+
+          cat > "$PKGDIR/DEBIAN/control" <<EOF
+          Package: keepassxc-bitwarden
+          Version: ${DEB_VERSION}
+          Section: utils
+          Priority: optional
+          Architecture: amd64
+          Maintainer: Allen <xspeed1989@gmail.com>
+          Homepage: https://github.com/xspeed1989/keepassxc-bitwarden
+          Provides: keepassxc (= ${BASE_VERSION})
+          Conflicts: keepassxc, keepassxc-minimal, keepassxc-full
+          Replaces: keepassxc, keepassxc-minimal, keepassxc-full
+          Depends: hicolor-icon-theme, ${SHLIBS_DEPENDS}
+          Recommends: qt6-wayland, qt6-image-formats-plugins, xclip
+          Installed-Size: ${INSTALLED_SIZE}
+          Description: Cross-platform password manager with native Bitwarden & Vaultwarden support
+           Fork of KeePassXC adding a pluggable storage backend for native Bitwarden
+           Cloud and self-hosted Vaultwarden vaults alongside standard KDBX databases.
+           Includes Browser integration, Passkeys, SSH Agent, Secret Service, Auto-Type,
+           and YubiKey/PCSC hardware key support.
+          EOF
+
+          OUT_DEB="dist/keepassxc-bitwarden_${DEB_VERSION}_amd64.deb"
+          dpkg-deb --root-owner-group --build "$PKGDIR" "$OUT_DEB"
+
+          dpkg-deb --info "$OUT_DEB"
+          CONTENTS=$(dpkg-deb --contents "$OUT_DEB")
+          for required in \
+            "./usr/bin/keepassxc" \
+            "./usr/bin/keepassxc-cli" \
+            "./usr/bin/keepassxc-proxy" \
+            "./usr/share/keepassxc/translations/keepassxc_zh_CN.qm" \
+            "./usr/share/applications/org.keepassxc.KeePassXC.desktop" \
+            "./usr/share/icons/hicolor/256x256/apps/keepassxc.png"; do
+            if ! grep -Fq " ${required}" <<<"$CONTENTS"; then
+              echo "ERROR: Missing expected file in .deb: ${required}" >&2
+              exit 1
+            fi
+          done
+          echo "Verified ${OUT_DEB} successfully."
+
+      - name: Upload Debian package
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-deb-amd64
+          path: dist/*.deb
+          if-no-files-found: error
+
+  build-rpm:
+    name: Build Fedora / RHEL (.rpm x86_64)
+    needs: prepare
+    runs-on: ubuntu-24.04
+    container:
+      image: fedora:latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          dnf install -y --setopt=install_weak_deps=False \
+            botan3-devel \
+            cmake \
+            gcc-c++ \
+            keyutils-libs-devel \
+            libX11-devel \
+            libXi-devel \
+            libXtst-devel \
+            libusb1-devel \
+            libxkbcommon-devel \
+            minizip-ng-compat-devel \
+            ninja-build \
+            pcsc-lite-devel \
+            pkgconf-pkg-config \
+            qrencode-devel \
+            qt6-linguist \
+            qt6-qtbase-devel \
+            qt6-qtsvg-devel \
+            qt6-qttools-devel \
+            readline-devel \
+            rpm-build \
+            rubygem-asciidoctor \
+            zlib-devel
+
+      - name: Configure and build
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1; then
+            git tag --points-at HEAD | xargs -r git tag -d
+          fi
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr \
+            -DKEEPASSXC_BUILD_TYPE=Release \
+            -DKEEPASSXC_DIST_TYPE=Native \
+            -DOVERRIDE_VERSION="${{ needs.prepare.outputs.cmake_version }}" \
+            -DGIT_HEAD_OVERRIDE="${{ needs.prepare.outputs.git_sha }}" \
+            -DKPXC_FEATURE_BROWSER=ON \
+            -DKPXC_FEATURE_SSHAGENT=ON \
+            -DKPXC_FEATURE_FDOSECRETS=ON \
+            -DKPXC_FEATURE_NETWORK=ON \
+            -DKPXC_FEATURE_UPDATES=OFF \
+            -DKPXC_FEATURE_DOCS=ON \
+            -DWITH_X11=ON \
+            -DWITH_TESTS=OFF
+
+          cmake --build build --parallel "$(nproc)"
+
+      - name: Build and verify .rpm package
+        shell: bash
+        env:
+          RPM_VERSION: ${{ needs.prepare.outputs.rpm_version }}
+          RPM_RELEASE: ${{ needs.prepare.outputs.rpm_release }}
+        run: |
+          set -euo pipefail
+          RPMTOP="${PWD}/rpmbuild"
+          rm -rf "$RPMTOP" dist
+          mkdir -p "$RPMTOP"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS} dist
+
+          cat > "$RPMTOP/SPECS/keepassxc-bitwarden.spec" <<'SPEC'
+          %global debug_package %{nil}
+
+          Name:           keepassxc-bitwarden
+          Version:        %{pkg_version}
+          Release:        %{pkg_release}%{?dist}
+          Summary:        Cross-platform password manager with native Bitwarden & Vaultwarden support
+          License:        GPL-2.0-only OR GPL-3.0-only OR LGPL-2.1-only
+          URL:            https://github.com/xspeed1989/keepassxc-bitwarden
+
+          Provides:       keepassxc = %{pkg_version}-%{pkg_release}
+          Provides:       dbus(org.freedesktop.secrets)
+          Conflicts:      keepassxc
+          Requires:       hicolor-icon-theme
+          Recommends:     qt6-qtwayland
+          Recommends:     qt6-qtimageformats
+          Recommends:     xclip
+
+          %description
+          Fork of KeePassXC adding a pluggable storage backend for native Bitwarden
+          Cloud and self-hosted Vaultwarden vaults alongside standard KDBX databases.
+          Includes Browser integration, Passkeys, SSH Agent, Secret Service, Auto-Type,
+          and YubiKey/PCSC hardware key support.
+
+          %install
+          DESTDIR="%{buildroot}" cmake --install "%{cmake_build_dir}"
+          install -Dm644 "%{src_dir}/COPYING" "%{buildroot}%{_licensedir}/%{name}/COPYING"
+          install -Dm644 "%{src_dir}/LICENSE.GPL-2" "%{buildroot}%{_licensedir}/%{name}/LICENSE.GPL-2"
+          install -Dm644 "%{src_dir}/LICENSE.GPL-3" "%{buildroot}%{_licensedir}/%{name}/LICENSE.GPL-3"
+          install -Dm644 "%{src_dir}/README.md" "%{buildroot}%{_docdir}/%{name}/README.md"
+          install -Dm644 "%{src_dir}/CHANGELOG.md" "%{buildroot}%{_docdir}/%{name}/CHANGELOG.md"
+
+          %files
+          %license %{_licensedir}/%{name}/COPYING
+          %license %{_licensedir}/%{name}/LICENSE.GPL-2
+          %license %{_licensedir}/%{name}/LICENSE.GPL-3
+          %doc %{_docdir}/%{name}/README.md
+          %doc %{_docdir}/%{name}/CHANGELOG.md
+          %{_bindir}/keepassxc
+          %{_bindir}/keepassxc-cli
+          %{_bindir}/keepassxc-proxy
+          %{_datadir}/keepassxc/
+          %{_datadir}/applications/org.keepassxc.KeePassXC.desktop
+          %{_datadir}/icons/hicolor/*/apps/keepassxc*
+          %{_datadir}/icons/hicolor/*/mimetypes/application-x-keepassxc.svg
+          %{_datadir}/metainfo/org.keepassxc.KeePassXC.appdata.xml
+          %{_datadir}/mime/packages/keepassxc.xml
+          %{_datadir}/polkit-1/actions/org.keepassxc.KeePassXC.policy
+          %{_mandir}/man1/keepassxc.1*
+          %{_mandir}/man1/keepassxc-cli.1*
+          SPEC
+
+          rpmbuild -bb \
+            --define "_topdir ${RPMTOP}" \
+            --define "pkg_version ${RPM_VERSION}" \
+            --define "pkg_release ${RPM_RELEASE}" \
+            --define "cmake_build_dir ${PWD}/build" \
+            --define "src_dir ${PWD}" \
+            "$RPMTOP/SPECS/keepassxc-bitwarden.spec"
+
+          cp "$RPMTOP"/RPMS/x86_64/keepassxc-bitwarden-*.rpm dist/
+          OUT_RPM=$(ls dist/keepassxc-bitwarden-*.rpm | head -n 1)
+
+          rpm -qip "$OUT_RPM"
+          CONTENTS=$(rpm -qlp "$OUT_RPM")
+          for required in \
+            "/usr/bin/keepassxc" \
+            "/usr/bin/keepassxc-cli" \
+            "/usr/bin/keepassxc-proxy" \
+            "/usr/share/keepassxc/translations/keepassxc_zh_CN.qm" \
+            "/usr/share/applications/org.keepassxc.KeePassXC.desktop" \
+            "/usr/share/icons/hicolor/256x256/apps/keepassxc.png"; do
+            if ! grep -Fxq "${required}" <<<"$CONTENTS"; then
+              echo "ERROR: Missing expected file in .rpm: ${required}" >&2
+              exit 1
+            fi
+          done
+          echo "Verified ${OUT_RPM} successfully."
+
+      - name: Upload RPM package
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-rpm-x86_64
+          path: dist/*.rpm
+          if-no-files-found: error
+
+  build-arch:
+    name: Build Arch Linux (.pkg.tar.zst x86_64)
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.checkout_ref }}
+
+      - name: Prepare Arch PKGBUILD source archive
+        shell: bash
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          ARCH_PKGVER: ${{ needs.prepare.outputs.arch_pkgver }}
+        run: |
+          set -euo pipefail
+          WORKDIR="${PWD}/arch-pkg-build"
+          rm -rf "$WORKDIR" dist
+          mkdir -p "$WORKDIR" dist
+
+          cp packaging/arch/PKGBUILD "$WORKDIR/PKGBUILD"
+          sed -i "s|^pkgver=.*|pkgver=${ARCH_PKGVER}|" "$WORKDIR/PKGBUILD"
+          sed -i "s|^_tag=.*|_tag=\"${TAG}\"|" "$WORKDIR/PKGBUILD"
+
+          git archive --format=tar.gz \
+            --prefix="keepassxc-bitwarden-${TAG#v}/" \
+            HEAD -o "$WORKDIR/keepassxc-bitwarden-${ARCH_PKGVER}.tar.gz"
+
+          ls -lh "$WORKDIR"
+
+      - name: Build and verify package in archlinux:latest container
+        shell: bash
+        env:
+          ARCH_PKGVER: ${{ needs.prepare.outputs.arch_pkgver }}
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -e ARCH_PKGVER="$ARCH_PKGVER" \
+            -v "${PWD}/arch-pkg-build:/build" \
+            archlinux:latest \
+            bash -euo pipefail -c '
+              pacman -Sy --noconfirm archlinux-keyring
+              pacman -Syu --noconfirm --needed base-devel sudo
+
+              # Disable separate -debug package emission
+              sed -i "s/ debug / !debug /g; s/(debug /(!debug /g; s/ debug)/ !debug)/g" /etc/makepkg.conf
+
+              useradd -m -G wheel builder
+              echo "%wheel ALL=(ALL:ALL) NOPASSWD: ALL" > /etc/sudoers.d/wheel
+              chown -R builder:builder /build
+
+              su - builder -c "cd /build && makepkg -s --noconfirm --skipchecksums"
+
+              PKG_FILE=$(find /build -maxdepth 1 -name "keepassxc-bitwarden-${ARCH_PKGVER}-*-x86_64.pkg.tar.zst" ! -name "*-debug-*" | head -n 1)
+              if [[ -z "$PKG_FILE" ]]; then
+                ls -la /build
+                echo "ERROR: Built .pkg.tar.zst package not found." >&2
+                exit 1
+              fi
+
+              pacman -Qip "$PKG_FILE"
+              CONTENTS=$(pacman -Qlp "$PKG_FILE")
+              for required in \
+                "/usr/bin/keepassxc" \
+                "/usr/bin/keepassxc-cli" \
+                "/usr/bin/keepassxc-proxy" \
+                "/usr/share/keepassxc/translations/keepassxc_zh_CN.qm" \
+                "/usr/share/applications/org.keepassxc.KeePassXC.desktop" \
+                "/usr/share/icons/hicolor/256x256/apps/keepassxc.png"; do
+                if ! grep -Fq " ${required}" <<<"$CONTENTS"; then
+                  echo "ERROR: Missing expected file in Arch package: ${required}" >&2
+                  exit 1
+                fi
+              done
+              chmod a+r "$PKG_FILE"
+              echo "Verified ${PKG_FILE} successfully."
+            '
+
+          cp arch-pkg-build/keepassxc-bitwarden-"${ARCH_PKGVER}"-*-x86_64.pkg.tar.zst dist/
+          rm -f dist/*-debug-*.pkg.tar.zst
+          ls -lh dist/
+
+      - name: Upload Arch Linux package
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-arch-x86_64
+          path: dist/*.pkg.tar.zst
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs:
+      - prepare
+      - build-windows
+      - build-deb
+      - build-rpm
+      - build-arch
+    if: ${{ needs.prepare.outputs.should_publish == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify artifacts and generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          ls -lh release-assets/
+
+          for ext in msi zip deb rpm pkg.tar.zst; do
+            if ! compgen -G "release-assets/*.${ext}" >/dev/null; then
+              echo "ERROR: Expected *.${ext} release asset is missing!" >&2
+              exit 1
+            fi
+          done
+
+          (cd release-assets && sha256sum * > SHA256SUMS.txt)
+          cat release-assets/SHA256SUMS.txt
+
+      - name: Generate release notes
+        shell: bash
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          GIT_SHA: ${{ needs.prepare.outputs.git_sha }}
+        run: |
+          set -euo pipefail
+          WIN_MSI=$(basename release-assets/*.msi)
+          WIN_ZIP=$(basename release-assets/*.zip)
+          DEB_PKG=$(basename release-assets/*.deb)
+          RPM_PKG=$(basename release-assets/*.rpm)
+          ARCH_PKG=$(basename release-assets/*.pkg.tar.zst)
+
+          cat > release-notes.md <<EOF
+          ## KeePassXC-Bitwarden ${TAG}
+
+          Fork of [KeePassXC](https://github.com/keepassxreboot/keepassxc) (Qt 6 / Botan 3) with **native Bitwarden & Vaultwarden storage backend support**, built from commit \`${GIT_SHA}\`.
+
+          ### Bitwarden / Vaultwarden Highlights
+          - **Full Vault CRUD & Sync**: Open/unlock Bitwarden Cloud or self-hosted Bitwarden / Vaultwarden servers with Master Password or API Key (with 2FA support), optional self-signed TLS bypass, manual & automatic periodic sync, and startup session restore (\`bitwarden://\`).
+          - **Official-Compatible Encryption**: Raw 64-byte AES-256-CBC + HMAC-SHA256 keys (\`userKey\`, per-cipher keys, attachment keys), PKCS#8 DER RSA-OAEP organization private keys, and Vaultwarden 1.37+ \`encryptedFor\` support.
+          - **Complete Item Support**: Logins (multi-URI, TOTP, password history), Passkeys (WebAuthn / FIDO2), Secure Notes, Cards, Identities, SSH Keys, custom fields (protected & duplicate names), favorites, and binary attachments.
+          - **Organization & Lifecycle**: Nested folders, Organization collections (*Move to Collection*), soft-delete to Recycle Bin, restore across lock/restart, and permanent Empty Recycle Bin.
+          - **KeePassXC-Browser & Full Feature Set**: Deterministic UUIDs keep browser extension associations stable across sync/restart, with encrypted per-vault \`.bwstate\` local state, SSH Agent, Freedesktop Secret Service, Auto-Type (X11 & Wayland), and YubiKey/PCSC support.
+
+          ### Downloads & Installation
+
+          | Platform | Package | Install / Run |
+          | --- | --- | --- |
+          | **Windows (x64 Installer)** | \`${WIN_MSI}\` | Run the MSI installer |
+          | **Windows (x64 Portable)** | \`${WIN_ZIP}\` | Extract and run \`KeePassXC.exe\` |
+          | **Debian / Ubuntu (amd64)** | \`${DEB_PKG}\` | \`sudo apt install ./${DEB_PKG}\` |
+          | **Fedora / RHEL (x86_64)** | \`${RPM_PKG}\` | \`sudo dnf install ./${RPM_PKG}\` |
+          | **Arch Linux (x86_64)** | \`${ARCH_PKG}\` | \`sudo pacman -U ./${ARCH_PKG}\` |
+
+          > **Note for Linux users:** The \`keepassxc-bitwarden\` packages provide and conflict with \`keepassxc\`, installing \`/usr/bin/keepassxc\` and \`/usr/bin/keepassxc-proxy\` so existing KeePassXC-Browser and desktop integrations work seamlessly.
+
+          ### Checksum Verification
+          \`\`\`bash
+          sha256sum -c SHA256SUMS.txt
+          \`\`\`
+          EOF
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          target_commitish: ${{ needs.prepare.outputs.full_sha }}
+          name: KeePassXC-Bitwarden ${{ needs.prepare.outputs.tag }}
+          body_path: release-notes.md
+          files: release-assets/*
+          draft: ${{ inputs.draft || false }}
+          prerelease: ${{ needs.prepare.outputs.is_prerelease == 'true' }}
+          make_latest: ${{ (needs.prepare.outputs.is_prerelease != 'true' && !inputs.draft) && 'true' || 'false' }}
+          fail_on_unmatched_files: true

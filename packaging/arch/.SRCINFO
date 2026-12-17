@@ -1,0 +1,37 @@
+pkgbase = keepassxc-bitwarden
+	pkgdesc = Cross-platform password manager (KeePassXC fork with native Bitwarden / Vaultwarden backend)
+	pkgver = 2.8.0
+	pkgrel = 1
+	url = https://github.com/xspeed1989/keepassxc-bitwarden
+	arch = x86_64
+	license = GPL-2.0-only OR GPL-3.0-only OR LGPL-2.1-only
+	makedepends = cmake
+	makedepends = ninja
+	makedepends = qt6-tools
+	depends = botan
+	depends = glibc
+	depends = hicolor-icon-theme
+	depends = keyutils
+	depends = libgcc
+	depends = libstdc++
+	depends = libusb
+	depends = libx11
+	depends = libxi
+	depends = libxkbcommon
+	depends = libxtst
+	depends = minizip
+	depends = pcsclite
+	depends = qrencode
+	depends = qt6-base
+	depends = qt6-svg
+	depends = readline
+	depends = zlib
+	optdepends = xclip: keepassxc-cli clipboard support under X server
+	optdepends = wl-clipboard: keepassxc-cli clipboard support under Wayland
+	provides = keepassxc=2.8.0
+	provides = org.freedesktop.secrets
+	conflicts = keepassxc
+	source = keepassxc-bitwarden-2.8.0.tar.gz::https://github.com/xspeed1989/keepassxc-bitwarden/archive/refs/tags/v2.8.0.tar.gz
+	sha256sums = SKIP
+
+pkgname = keepassxc-bitwarden

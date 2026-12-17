@@ -1,0 +1,71 @@
+# Maintainer: Allen <xspeed1989@gmail.com>
+
+_repo=keepassxc-bitwarden
+pkgname=keepassxc-bitwarden
+pkgver=2.8.0
+pkgrel=1
+_tag="v${pkgver}"
+pkgdesc="Cross-platform password manager (KeePassXC fork with native Bitwarden / Vaultwarden backend)"
+arch=('x86_64')
+url="https://github.com/xspeed1989/${_repo}"
+license=('GPL-2.0-only OR GPL-3.0-only OR LGPL-2.1-only')
+depends=(
+  'botan'
+  'glibc'
+  'hicolor-icon-theme'
+  'keyutils'
+  'libgcc'
+  'libstdc++'
+  'libusb'
+  'libx11'
+  'libxi'
+  'libxkbcommon'
+  'libxtst'
+  'minizip'
+  'pcsclite'
+  'qrencode'
+  'qt6-base'
+  'qt6-svg'
+  'readline'
+  'zlib'
+)
+makedepends=(
+  'cmake'
+  'ninja'
+  'qt6-tools'
+)
+optdepends=(
+  'xclip: keepassxc-cli clipboard support under X server'
+  'wl-clipboard: keepassxc-cli clipboard support under Wayland'
+)
+provides=(
+  "keepassxc=${pkgver}"
+  'org.freedesktop.secrets'
+)
+conflicts=('keepassxc')
+source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/${_tag}.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cmake -B build -S "${_repo}-${_tag#v}" -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DKEEPASSXC_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DKPXC_FEATURE_BROWSER=ON \
+    -DKPXC_FEATURE_SSHAGENT=ON \
+    -DKPXC_FEATURE_FDOSECRETS=ON \
+    -DKPXC_FEATURE_NETWORK=ON \
+    -DKPXC_FEATURE_UPDATES=OFF \
+    -DKPXC_FEATURE_DOCS=OFF \
+    -DWITH_X11=ON \
+    -DWITH_TESTS=OFF
+
+  cmake --build build
+}
+
+package() {
+  DESTDIR="${pkgdir}" cmake --install build
+
+  install -Dm644 "${_repo}-${_tag#v}/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+  install -Dm644 "${_repo}-${_tag#v}/CHANGELOG.md" "${pkgdir}/usr/share/doc/${pkgname}/CHANGELOG.md"
+}
