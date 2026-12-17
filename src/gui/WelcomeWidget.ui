@@ -138,7 +138,7 @@
      <item>
       <widget class="QPushButton" name="buttonOpenBitwarden">
        <property name="text">
-        <string>Open Bitwarden Vault</string>
+        <string>Open Bitwarden</string>
        </property>
       </widget>
      </item>

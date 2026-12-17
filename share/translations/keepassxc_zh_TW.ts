@@ -10876,8 +10876,8 @@ Example: JBSWY3DPEHPK3PXP</source>
         <translation>匯入檔案</translation>
     </message>
     <message>
-        <source>Open Bitwarden Vault</source>
-        <translation>開啟 Bitwarden 保險庫</translation>
+        <source>Open Bitwarden</source>
+        <translation>開啟 Bitwarden</translation>
     </message>
 </context>
 <context>

@@ -122,14 +122,26 @@ namespace
         return dt.toUTC().toString(Qt::ISODateWithMs);
     }
 
+    bool isBitwardenGuid(const QString& value)
+    {
+        static const QRegularExpression guidRe(
+            QStringLiteral("^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"));
+        return guidRe.match(value).hasMatch();
+    }
+
     QByteArray bitwardenCredIdToRawBytes(const QString& value)
     {
         if (value.isEmpty()) {
             return {};
         }
-        const QUuid parsedUuid = QUuid::fromString(value);
-        if (!parsedUuid.isNull()) {
-            return parsedUuid.toRfc4122();
+        if (value.startsWith(QLatin1String("b64."))) {
+            return QByteArray::fromBase64(value.mid(4).toLatin1(), QByteArray::Base64UrlEncoding);
+        }
+        if (isBitwardenGuid(value)) {
+            const QUuid parsedUuid = QUuid::fromString(value);
+            if (!parsedUuid.isNull()) {
+                return parsedUuid.toRfc4122();
+            }
         }
         static const QRegularExpression hexRe(QStringLiteral("^[0-9a-fA-F]+$"));
         if ((value.size() % 2) == 0 && hexRe.match(value).hasMatch()) {
@@ -146,7 +158,11 @@ namespace
         if (raw.size() == 16) {
             return QUuid::fromRfc4122(raw).toString(QUuid::WithoutBraces);
         }
-        return QString::fromLatin1(raw.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
+        // Official Bitwarden parseCredentialId() requires a "b64." prefix for any
+        // non-GUID (e.g. 32-byte KeePassXC) credentialId; bare base64url fails
+        // guidToRawFormat() and returns undefined.
+        return QStringLiteral("b64.")
+               + QString::fromLatin1(raw.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
     }
 
     void detectFido2KeyParams(const QString& keyValueBase64Url, QString* algorithmOut, QString* curveOut)
@@ -198,6 +214,15 @@ namespace
             return false;
         }
         bool modified = false;
+        const QString credId = cred->value(QStringLiteral("credentialId")).toString();
+        if (!credId.isEmpty() && !credId.startsWith(QLatin1String("b64.")) && !isBitwardenGuid(credId)) {
+            const QByteArray raw = bitwardenCredIdToRawBytes(credId);
+            const QString normalized = rawBytesToBitwardenCredId(raw);
+            if (!normalized.isEmpty() && normalized != credId) {
+                cred->insert(QStringLiteral("credentialId"), normalized);
+                modified = true;
+            }
+        }
         if (cred->value(QStringLiteral("keyType")).toString().isEmpty()) {
             cred->insert(QStringLiteral("keyType"), QStringLiteral("public-key"));
             modified = true;
@@ -2200,6 +2225,7 @@ bool BitwardenStorageBackend::syncCiphers(const QJsonArray& ciphers, StorageSync
         // keyCurve, counter, discoverable, creationDate).
         bool fido2NeedsRepair = false;
         QJsonArray repairedRawFido2;
+        QJsonArray repairedPlainFido2;
         if (raw.value(QStringLiteral("login")).isObject()) {
             const auto rawF2 = raw.value(QStringLiteral("login")).toObject().value(QStringLiteral("fido2Credentials")).toArray();
             const auto plainF2 = plain.value(QStringLiteral("login")).toObject().value(QStringLiteral("fido2Credentials")).toArray();
@@ -2207,8 +2233,17 @@ bool BitwardenStorageBackend::syncCiphers(const QJsonArray& ciphers, StorageSync
                 for (int i = 0; i < rawF2.size(); ++i) {
                     QJsonObject rawCred = rawF2.at(i).toObject();
                     QJsonObject plainCred = plainF2.at(i).toObject();
+                    const QString origCredId = plainCred.value(QStringLiteral("credentialId")).toString();
                     if (ensureFido2RequiredFields(&plainCred, raw.value(QStringLiteral("creationDate")).toString())) {
                         fido2NeedsRepair = true;
+                        const QString newCredId = plainCred.value(QStringLiteral("credentialId")).toString();
+                        if (newCredId != origCredId && !newCredId.isEmpty()) {
+                            QString fErr;
+                            const QString encCredId = BitwardenCrypto::encryptString(newCredId, cipherKey, &fErr);
+                            if (fErr.isEmpty() && !encCredId.isEmpty()) {
+                                rawCred.insert(QStringLiteral("credentialId"), encCredId);
+                            }
+                        }
                         static const QStringList encKeys{QStringLiteral("keyType"),
                                                          QStringLiteral("keyAlgorithm"),
                                                          QStringLiteral("keyCurve"),
@@ -2232,6 +2267,12 @@ bool BitwardenStorageBackend::syncCiphers(const QJsonArray& ciphers, StorageSync
                         }
                     }
                     repairedRawFido2.append(rawCred);
+                    repairedPlainFido2.append(plainCred);
+                }
+                if (fido2NeedsRepair) {
+                    auto loginPlain = plain.value(QStringLiteral("login")).toObject();
+                    loginPlain.insert(QStringLiteral("fido2Credentials"), repairedPlainFido2);
+                    plain.insert(QStringLiteral("login"), loginPlain);
                 }
             }
         }

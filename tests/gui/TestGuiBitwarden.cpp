@@ -360,6 +360,19 @@ private:
                     *errOut = QStringLiteral("fido2Credential missing creationDate");
                     return false;
                 }
+                // Enforce official Bitwarden parseCredentialId() contract:
+                // either "b64.<base64url>" or canonical GUID (RFC 4122).
+                QString cidErr;
+                const QString plainCredId =
+                    BitwardenCrypto::decryptString(c.value(QStringLiteral("credentialId")).toString(), effectiveKey, &cidErr);
+                static const QRegularExpression guidRe(
+                    QStringLiteral("^[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$"));
+                if (!cidErr.isEmpty()
+                    || (!plainCredId.startsWith(QLatin1String("b64.")) && !guidRe.match(plainCredId).hasMatch())) {
+                    *errOut = QStringLiteral("fido2Credential credentialId '%1' is neither b64.<b64url> nor GUID")
+                                  .arg(plainCredId);
+                    return false;
+                }
             }
         }
         QString nErr;
@@ -1277,7 +1290,9 @@ void TestGuiBitwarden::testPasskeyRemovalUi()
         Botan::AutoSeeded_RNG rng;
         Botan::ECDSA_PrivateKey ecKey(rng, Botan::EC_Group::from_name("secp256r1"));
         const QString pem = QString::fromStdString(Botan::PKCS8::PEM_encode(ecKey));
-        const QByteArray rawCredId = QUuid::createUuid().toRfc4122();
+        // Use 32-byte credentialId matching KeePassXC BrowserPasskeys (ID_BYTES = 32)
+        // to verify Bitwarden "b64.<base64url>" prefix encoding and lossless round-trip!
+        const QByteArray rawCredId = QUuid::createUuid().toRfc4122() + QUuid::createUuid().toRfc4122();
         const QString b64CredId =
             QString::fromLatin1(rawCredId.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals));
         auto* entry = dbWidget->currentSelectedEntry();
@@ -1293,12 +1308,16 @@ void TestGuiBitwarden::testPasskeyRemovalUi()
     findAction("actionDatabaseSave")->trigger();
     QApplication::processEvents();
     QCOMPARE(m_server->putCipherCount, 1);
-    // Sync must preserve the newly created passkey with exact fields
+    // Sync must preserve the newly created 32-byte passkey with exact credentialId
+    const QString savedCredIdBeforeSync =
+        dbWidget->currentSelectedEntry()->attributes()->value(EntryAttributes::KPEX_PASSKEY_CREDENTIAL_ID);
     findAction("actionDatabaseSync")->trigger();
     QApplication::processEvents();
     selectEntryByTitle(dbWidget, QStringLiteral("Portal Login"));
     QVERIFY(dbWidget->currentEntryHasPasskey());
     QVERIFY(findAction("actionEntryRemovePasskey")->isEnabled());
+    QCOMPARE(dbWidget->currentSelectedEntry()->attributes()->value(EntryAttributes::KPEX_PASSKEY_CREDENTIAL_ID),
+             savedCredIdBeforeSync);
     QCOMPARE(dbWidget->currentSelectedEntry()->attributes()->value(EntryAttributes::KPEX_PASSKEY_RELYING_PARTY),
              QStringLiteral("portal.example.com"));
 

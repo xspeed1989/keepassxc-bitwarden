@@ -10873,8 +10873,8 @@ Example: JBSWY3DPEHPK3PXP</source>
         <translation>导入文件</translation>
     </message>
     <message>
-        <source>Open Bitwarden Vault</source>
-        <translation>打开 Bitwarden 保险库</translation>
+        <source>Open Bitwarden</source>
+        <translation>打开 Bitwarden</translation>
     </message>
 </context>
 <context>

@@ -941,6 +941,8 @@ void TestStorageBackend::testBitwardenCipherKeyFormatAndRepair()
         repairedFido2Body.value(QStringLiteral("login")).toObject().value(QStringLiteral("fido2Credentials")).toArray();
     QCOMPARE(repairedCreds.size(), 1);
     const QJsonObject repairedCred = repairedCreds.at(0).toObject();
+    QCOMPARE(BitwardenCrypto::decryptString(repairedCred.value(QStringLiteral("credentialId")).toString(), userKey),
+             QStringLiteral("b64.ABEiM0RVZnc"));
     QCOMPARE(BitwardenCrypto::decryptString(repairedCred.value(QStringLiteral("keyType")).toString(), userKey),
              QStringLiteral("public-key"));
     QCOMPARE(BitwardenCrypto::decryptString(repairedCred.value(QStringLiteral("keyAlgorithm")).toString(), userKey),
