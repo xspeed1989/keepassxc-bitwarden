@@ -2,9 +2,9 @@
 
 _repo=keepassxc-bitwarden
 pkgname=keepassxc-bitwarden
-pkgver=2.8.0.bw.1
+pkgver=2.8.0.bw.2
 pkgrel=1
-_tag="v2.8.0-bw.1"
+_tag="v2.8.0-bw.2"
 pkgdesc="Cross-platform password manager (KeePassXC fork with native Bitwarden / Vaultwarden backend)"
 arch=('x86_64')
 url="https://github.com/xspeed1989/${_repo}"
@@ -44,7 +44,7 @@ provides=(
 )
 conflicts=('keepassxc')
 source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/${_tag}.tar.gz")
-sha256sums=('8ef2a87f2bb049be9da01319a29eb8f2f421b407a9f9264f13bece7a5cca2e3c')
+sha256sums=('d04826072dfb34a8ab818b59b4fd416d1115b02b4744bad504c46e80fec6d5f4')
 
 build() {
   cmake -B build -S "${_repo}-${_tag#v}" -G Ninja \
