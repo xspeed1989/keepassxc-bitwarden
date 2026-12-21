@@ -244,7 +244,8 @@ static const QHash<Config::ConfigKey, ConfigDirective> configStrings = {
     {Config::Bitwarden_Username, {QS("Bitwarden/Username"), Roaming, {}}},
     {Config::Bitwarden_AuthMethod, {QS("Bitwarden/AuthMethod"), Roaming, 0}},
     {Config::Bitwarden_IgnoreSslErrors, {QS("Bitwarden/IgnoreSslErrors"), Roaming, false}},
-    {Config::Bitwarden_SyncInterval, {QS("Bitwarden/SyncInterval"), Roaming, 300}}};
+    {Config::Bitwarden_SyncInterval, {QS("Bitwarden/SyncInterval"), Roaming, 300}},
+    {Config::Bitwarden_DeviceId, {QS("Bitwarden/DeviceId"), Local, {}}}};
 
 // clang-format on
 

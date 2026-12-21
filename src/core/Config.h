@@ -219,6 +219,7 @@ public:
         Bitwarden_AuthMethod,
         Bitwarden_IgnoreSslErrors,
         Bitwarden_SyncInterval,
+        Bitwarden_DeviceId,
 
         // Special internal value
         Deleted

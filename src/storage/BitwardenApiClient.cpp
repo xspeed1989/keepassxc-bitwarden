@@ -17,6 +17,7 @@
 
 #include "storage/BitwardenApiClient.h"
 
+#include "core/Config.h"
 #include "crypto/CryptoHash.h"
 #include "crypto/SymmetricCipher.h"
 #include "crypto/kdf/Argon2Kdf.h"
@@ -37,6 +38,7 @@
 #include <QNetworkRequest>
 #include <QTimer>
 #include <QUrlQuery>
+#include <QUuid>
 
 namespace
 {
@@ -138,6 +140,55 @@ namespace
             out.append(QUrl::toPercentEncoding(item.second));
         }
         return out;
+    }
+
+    QString persistentDeviceId()
+    {
+        const QString stored = config()->get(Config::Bitwarden_DeviceId).toString().trimmed();
+        const QUuid parsed = QUuid::fromString(stored);
+        if (!parsed.isNull()) {
+            const QString normalized = parsed.toString(QUuid::WithoutBraces).toLower();
+            if (normalized != stored) {
+                config()->set(Config::Bitwarden_DeviceId, normalized);
+                config()->sync();
+            }
+            return normalized;
+        }
+        const QString generated = QUuid::createUuid().toString(QUuid::WithoutBraces).toLower();
+        config()->set(Config::Bitwarden_DeviceId, generated);
+        config()->sync();
+        return generated;
+    }
+
+    QString resolveDeviceId(const QString& explicitDeviceId)
+    {
+        const QString trimmed = explicitDeviceId.trimmed();
+        if (!trimmed.isEmpty()) {
+            return trimmed;
+        }
+        return persistentDeviceId();
+    }
+
+    QString platformDeviceType()
+    {
+#if defined(Q_OS_WIN)
+        return QStringLiteral("6");
+#elif defined(Q_OS_MACOS)
+        return QStringLiteral("7");
+#else
+        return QStringLiteral("8");
+#endif
+    }
+
+    void applyClientHeaders(QNetworkRequest& request)
+    {
+        // ponytail: advertises a v1-compatible Bitwarden semver (>=2024.12.0 for SSH keys,
+        // <2026.10.1 until v2 encryption is implemented) required by Vaultwarden/Bitwarden.
+        request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("KeePassXC"));
+        request.setRawHeader("Accept", "application/json");
+        request.setRawHeader("Bitwarden-Client-Name", "desktop");
+        request.setRawHeader("Bitwarden-Client-Version", "2026.4.0");
+        request.setRawHeader("Device-Type", platformDeviceType().toLatin1());
     }
 } // namespace
 
@@ -812,8 +863,7 @@ BitwardenApiClient::Response BitwardenApiClient::perform(const QByteArray& metho
 
     QNetworkRequest request(url);
     request.setTransferTimeout(timeoutMs);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("KeePassXC"));
-    request.setRawHeader("Accept", "application/json");
+    applyClientHeaders(request);
     if (!contentType.isEmpty()) {
         request.setHeader(QNetworkRequest::ContentTypeHeader, QString::fromLatin1(contentType));
     }
@@ -951,8 +1001,7 @@ bool BitwardenApiClient::uploadMultipart(const QUrl& url,
 {
     QNetworkRequest request(url);
     request.setTransferTimeout(60000);
-    request.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("KeePassXC"));
-    request.setRawHeader("Accept", "application/json");
+    applyClientHeaders(request);
     if (authenticate && !m_session.accessToken.isEmpty()) {
         request.setRawHeader("Authorization",
                              QByteArray(m_session.tokenType.toLatin1() + ' ' + m_session.accessToken.toLatin1()));
@@ -1247,9 +1296,8 @@ bool BitwardenApiClient::doApiKeyLogin(const StorageCredentials& credentials,
     m_session.clientId = clientId;
     m_session.clientSecret = credentials.clientSecret;
 
-    const QString deviceId = credentials.deviceId.isEmpty()
-                                 ? QUuid::createUuid().toString(QUuid::WithoutBraces)
-                                 : credentials.deviceId;
+    const QString deviceId = resolveDeviceId(credentials.deviceId);
+    m_session.deviceId = deviceId;
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("grant_type"), QStringLiteral("client_credentials"));
     query.addQueryItem(QStringLiteral("client_id"), clientId);
@@ -1257,7 +1305,7 @@ bool BitwardenApiClient::doApiKeyLogin(const StorageCredentials& credentials,
     query.addQueryItem(QStringLiteral("scope"),
                        clientId.startsWith(QStringLiteral("organization.")) ? QStringLiteral("api.organization")
                                                                             : QStringLiteral("api"));
-    query.addQueryItem(QStringLiteral("deviceType"), QStringLiteral("8"));
+    query.addQueryItem(QStringLiteral("deviceType"), platformDeviceType());
     query.addQueryItem(QStringLiteral("deviceIdentifier"), deviceId);
     query.addQueryItem(QStringLiteral("deviceName"), QStringLiteral("KeePassXC"));
     const QByteArray form = encodeForm(query);
@@ -1297,16 +1345,15 @@ bool BitwardenApiClient::doPasswordLogin(const StorageCredentials& credentials,
     m_session.masterKey = masterKey;
     m_session.email = email;
 
-    const QString deviceId = credentials.deviceId.isEmpty()
-                                 ? QUuid::createUuid().toString(QUuid::WithoutBraces)
-                                 : credentials.deviceId;
+    const QString deviceId = resolveDeviceId(credentials.deviceId);
+    m_session.deviceId = deviceId;
     QUrlQuery query;
     query.addQueryItem(QStringLiteral("grant_type"), QStringLiteral("password"));
     query.addQueryItem(QStringLiteral("username"), email);
     query.addQueryItem(QStringLiteral("password"), QString::fromLatin1(masterHash.toBase64()));
     query.addQueryItem(QStringLiteral("scope"), QStringLiteral("api offline_access"));
     query.addQueryItem(QStringLiteral("client_id"), QStringLiteral("cli"));
-    query.addQueryItem(QStringLiteral("deviceType"), QStringLiteral("8"));
+    query.addQueryItem(QStringLiteral("deviceType"), platformDeviceType());
     query.addQueryItem(QStringLiteral("deviceIdentifier"), deviceId);
     query.addQueryItem(QStringLiteral("deviceName"), QStringLiteral("KeePassXC"));
     if (!credentials.twoFactorToken.isEmpty()) {
@@ -1464,8 +1511,10 @@ bool BitwardenApiClient::refresh(QString* error)
     query.addQueryItem(QStringLiteral("scope"),
                        clientId.startsWith(QStringLiteral("organization.")) ? QStringLiteral("api.organization")
                                                                             : QStringLiteral("api"));
-    query.addQueryItem(QStringLiteral("deviceType"), QStringLiteral("8"));
-    query.addQueryItem(QStringLiteral("deviceIdentifier"), QUuid::createUuid().toString(QUuid::WithoutBraces));
+    const QString deviceId = resolveDeviceId(m_session.deviceId);
+    m_session.deviceId = deviceId;
+    query.addQueryItem(QStringLiteral("deviceType"), platformDeviceType());
+    query.addQueryItem(QStringLiteral("deviceIdentifier"), deviceId);
     query.addQueryItem(QStringLiteral("deviceName"), QStringLiteral("KeePassXC"));
     QJsonObject tokenResponse;
     if (!tokenRequest(encodeForm(query), &tokenResponse, error)) {

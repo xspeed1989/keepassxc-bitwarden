@@ -1625,4 +1625,37 @@ void TestGuiBitwarden::testRestartRestoresBitwardenUnlockAndRecent()
     QCOMPARE(m_tabWidget->count(), 1);
     QVERIFY(m_tabWidget->currentDatabaseWidget()->isBitwardenTab());
     QVERIFY(m_tabWidget->currentDatabaseWidget()->isLocked());
+
+    // 7. Browser extension "Reopen database" while locked -> DatabaseOpenDialog must auto-select Bitwarden & pre-fill!
+    m_tabWidget->performBrowserUnlock();
+    QApplication::processEvents();
+    auto* openDlg = m_tabWidget->findChild<DatabaseOpenDialog*>();
+    QVERIFY(openDlg && openDlg->isVisible());
+    QCOMPARE(openDlg->backendType(), StorageBackendType::Bitwarden);
+    auto* dlgOpenWidget = openDlg->findChild<DatabaseOpenWidget*>();
+    QVERIFY(dlgOpenWidget);
+    QCOMPARE(dlgOpenWidget->findChild<QLineEdit*>("bitwardenServerUrl")->text(), m_server->baseUrl());
+    QCOMPARE(dlgOpenWidget->findChild<QLineEdit*>("bitwardenEmail")->text(), m_server->email);
+    dlgOpenWidget->findChild<PasswordWidget*>("bitwardenPassword")->setText(m_server->password);
+    auto* dlgBwBtnBox = dlgOpenWidget->findChild<QDialogButtonBox*>("bitwardenButtonBox");
+    QVERIFY(dlgBwBtnBox && dlgBwBtnBox->button(QDialogButtonBox::Ok));
+    QTest::mouseClick(dlgBwBtnBox->button(QDialogButtonBox::Ok), Qt::LeftButton);
+    QApplication::processEvents();
+    QVERIFY(!m_tabWidget->currentDatabaseWidget()->isLocked());
+
+    // 8. Browser extension "Reopen database" when all tabs are closed -> restores recent Bitwarden & selects Bitwarden!
+    QVERIFY(m_tabWidget->closeAllDatabaseTabs());
+    QApplication::processEvents();
+    QCOMPARE(m_tabWidget->count(), 0);
+    m_tabWidget->performBrowserUnlock();
+    QApplication::processEvents();
+    QCOMPARE(m_tabWidget->count(), 1);
+    QVERIFY(openDlg->isVisible());
+    QCOMPARE(openDlg->backendType(), StorageBackendType::Bitwarden);
+    QCOMPARE(dlgOpenWidget->findChild<QLineEdit*>("bitwardenServerUrl")->text(), m_server->baseUrl());
+    QCOMPARE(dlgOpenWidget->findChild<QLineEdit*>("bitwardenEmail")->text(), m_server->email);
+    dlgOpenWidget->findChild<PasswordWidget*>("bitwardenPassword")->setText(m_server->password);
+    QTest::mouseClick(dlgBwBtnBox->button(QDialogButtonBox::Ok), Qt::LeftButton);
+    QApplication::processEvents();
+    QVERIFY(!m_tabWidget->currentDatabaseWidget()->isLocked());
 }

@@ -20,12 +20,15 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTest>
+#include <QUrlQuery>
 
 #include "config-keepassx-tests.h"
+#include "core/Config.h"
 #include "core/CustomData.h"
 #include "core/Database.h"
 #include "core/Entry.h"
@@ -46,6 +49,9 @@ static QString dbFileName = QStringLiteral(KEEPASSX_TEST_DATA_DIR).append("/NewD
 void TestStorageBackend::initTestCase()
 {
     QStandardPaths::setTestModeEnabled(true);
+    QVERIFY(m_configDir.isValid());
+    const QString cfgPath = m_configDir.filePath(QStringLiteral("keepassxc-test.ini"));
+    Config::createConfigFromFile(cfgPath, cfgPath);
     QVERIFY(Crypto::init());
     QLocale::setDefault(QLocale::c());
 }
@@ -1271,4 +1277,203 @@ void TestStorageBackend::testBitwardenDeleteGroupAndRestore()
     QVERIFY(lastPutC3.value(QStringLiteral("login")).toObject().value(QStringLiteral("fido2Credentials")).toArray().isEmpty());
 
     backend->close();
+}
+
+void TestStorageBackend::testBitwardenDeviceIdentifierPersistence()
+{
+    QTemporaryDir isolatedDir;
+    QVERIFY(isolatedDir.isValid());
+    const QString cfgPath = isolatedDir.filePath(QStringLiteral("device-id-test.ini"));
+    Config::createConfigFromFile(cfgPath, cfgPath);
+    QVERIFY(config()->get(Config::Bitwarden_DeviceId).toString().isEmpty());
+
+    const QString email = QStringLiteral("device@example.com");
+    const QString password = QStringLiteral("master-pass-dev");
+    const QString userId = QStringLiteral("11111111-2222-3333-4444-555555555555");
+
+    BitwardenKdfInfo kdf;
+    kdf.type = 0;
+    kdf.iterations = 1000;
+    QString err;
+    const QByteArray masterKey = BitwardenCrypto::deriveMasterKey(password, email, kdf, &err);
+    QVERIFY2(err.isEmpty() && masterKey.size() == 32, qPrintable(err));
+    const QByteArray stretched = BitwardenCrypto::stretchMasterKey(masterKey, &err);
+    QVERIFY2(err.isEmpty() && stretched.size() == 64, qPrintable(err));
+
+    QByteArray userKey(64, '\0');
+    for (int i = 0; i < 64; ++i) {
+        userKey[i] = static_cast<char>((i * 7 + 1) & 0xFF);
+    }
+    const QString encUserKey = QString::fromLatin1(BitwardenCrypto::encryptBytes(userKey, stretched, &err));
+    QVERIFY2(err.isEmpty() && !encUserKey.isEmpty(), qPrintable(err));
+
+    const QByteArray jwtHeader =
+        QByteArrayLiteral("{\"alg\":\"HS256\"}").toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
+    const QByteArray jwtPayload = QJsonDocument(QJsonObject{{QStringLiteral("sub"), userId}})
+                                      .toJson(QJsonDocument::Compact)
+                                      .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
+    const QString accessToken =
+        QStringLiteral("%1.%2.sig").arg(QString::fromLatin1(jwtHeader), QString::fromLatin1(jwtPayload));
+
+    QStringList seenDeviceIds;
+    QStringList seenClientVersions;
+    QStringList seenClientNames;
+    QStringList seenDeviceTypes;
+    QTcpServer server;
+    QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&]() {
+        while (auto* socket = server.nextPendingConnection()) {
+            auto buffer = QSharedPointer<QByteArray>::create();
+            QObject::connect(socket, &QTcpSocket::readyRead, socket, [&, socket, buffer]() {
+                buffer->append(socket->readAll());
+                const int headerEnd = buffer->indexOf("\r\n\r\n");
+                if (headerEnd < 0) {
+                    return;
+                }
+                const QList<QByteArray> lines = buffer->left(headerEnd).split('\n');
+                int contentLength = 0;
+                QString clientVersion;
+                QString clientName;
+                QString deviceTypeHeader;
+                for (int i = 1; i < lines.size(); ++i) {
+                    const auto line = lines.at(i).trimmed();
+                    const QByteArray lower = line.toLower();
+                    if (lower.startsWith("content-length:")) {
+                        contentLength = line.mid(15).trimmed().toInt();
+                    } else if (lower.startsWith("bitwarden-client-version:")) {
+                        clientVersion = QString::fromLatin1(line.mid(25).trimmed());
+                    } else if (lower.startsWith("bitwarden-client-name:")) {
+                        clientName = QString::fromLatin1(line.mid(22).trimmed());
+                    } else if (lower.startsWith("device-type:")) {
+                        deviceTypeHeader = QString::fromLatin1(line.mid(12).trimmed());
+                    }
+                }
+                const QByteArray reqBody = buffer->mid(headerEnd + 4);
+                if (reqBody.size() < contentLength) {
+                    return;
+                }
+
+                const QList<QByteArray> reqLine = lines.first().trimmed().split(' ');
+                const QByteArray path = reqLine.value(1);
+
+                QByteArray body = QByteArrayLiteral("{}");
+                if (path.endsWith("/accounts/prelogin")) {
+                    body = QJsonDocument(QJsonObject{{QStringLiteral("kdf"), kdf.type},
+                                                     {QStringLiteral("kdfIterations"), kdf.iterations}})
+                               .toJson(QJsonDocument::Compact);
+                } else if (path.endsWith("/connect/token")) {
+                    const QUrlQuery form(QString::fromUtf8(reqBody.left(contentLength)));
+                    seenDeviceIds.append(form.queryItemValue(QStringLiteral("deviceIdentifier"), QUrl::FullyDecoded));
+                    seenClientVersions.append(clientVersion);
+                    seenClientNames.append(clientName);
+                    seenDeviceTypes.append(deviceTypeHeader);
+                    body = QJsonDocument(QJsonObject{{QStringLiteral("access_token"), accessToken},
+                                                     {QStringLiteral("refresh_token"), QStringLiteral("rt-1")},
+                                                     {QStringLiteral("token_type"), QStringLiteral("Bearer")},
+                                                     {QStringLiteral("expires_in"), 3600},
+                                                     {QStringLiteral("Key"), encUserKey},
+                                                     {QStringLiteral("Kdf"), kdf.type},
+                                                     {QStringLiteral("KdfIterations"), kdf.iterations}})
+                               .toJson(QJsonDocument::Compact);
+                }
+
+                QByteArray response = "HTTP/1.1 200 OK\r\n"
+                                      "Content-Type: application/json\r\n"
+                                      "Connection: close\r\n"
+                                      "Content-Length: "
+                                      + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+                socket->write(response);
+                socket->flush();
+                socket->disconnectFromHost();
+                socket->deleteLater();
+            });
+        }
+    });
+
+    StorageBackendConfig cfg;
+    cfg.type = StorageBackendType::Bitwarden;
+    cfg.selfHosted = true;
+    cfg.serverUrl = QUrl(QStringLiteral("http://127.0.0.1:%1").arg(server.serverPort()));
+    cfg.location = cfg.serverUrl.toString();
+    cfg.username = email;
+
+    StorageCredentials pwCreds;
+    pwCreds.username = email;
+    pwCreds.password = password;
+
+    // 1. First password login generates and persists a lowercase UUID without braces.
+    {
+        BitwardenApiClient client;
+        QString error;
+        QVERIFY2(client.configure(cfg, &error), qPrintable(error));
+        QVERIFY2(client.login(pwCreds, &error), qPrintable(error));
+    }
+
+    // Simulate an app restart by reloading Config from disk.
+    Config::createConfigFromFile(cfgPath, cfgPath);
+
+    // 2. Second password login reuses the exact same persisted UUID.
+    {
+        BitwardenApiClient client;
+        QString error;
+        QVERIFY2(client.configure(cfg, &error), qPrintable(error));
+        QVERIFY2(client.login(pwCreds, &error), qPrintable(error));
+    }
+
+    // 3. API key login and subsequent token refresh reuse the exact same persisted UUID.
+    {
+        StorageCredentials apiCreds;
+        apiCreds.username = email;
+        apiCreds.password = password;
+        apiCreds.clientId = QStringLiteral("user.test-client");
+        apiCreds.clientSecret = QStringLiteral("test-secret");
+
+        BitwardenApiClient client;
+        QString error;
+        QVERIFY2(client.configure(cfg, &error), qPrintable(error));
+        QVERIFY2(client.login(apiCreds, &error), qPrintable(error));
+        QVERIFY2(client.refresh(&error), qPrintable(error));
+    }
+
+    // 4. Explicit credentials.deviceId overrides the persisted ID for login and refresh
+    //    without overwriting the persisted Config value.
+    const QString explicitId = QStringLiteral("01234567-89ab-cdef-0123-456789abcdef");
+    {
+        StorageCredentials overrideCreds;
+        overrideCreds.username = email;
+        overrideCreds.password = password;
+        overrideCreds.clientId = QStringLiteral("user.test-client");
+        overrideCreds.clientSecret = QStringLiteral("test-secret");
+        overrideCreds.deviceId = explicitId;
+
+        BitwardenApiClient client;
+        QString error;
+        QVERIFY2(client.configure(cfg, &error), qPrintable(error));
+        QVERIFY2(client.login(overrideCreds, &error), qPrintable(error));
+        QVERIFY2(client.refresh(&error), qPrintable(error));
+    }
+
+    QCOMPARE(seenDeviceIds.size(), 6);
+    static const QRegularExpression uuidRe(
+        QStringLiteral("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"));
+    const QString persistedId = config()->get(Config::Bitwarden_DeviceId).toString();
+    QVERIFY2(uuidRe.match(persistedId).hasMatch(), qPrintable(persistedId));
+    QCOMPARE(seenDeviceIds.at(0), persistedId);
+    QCOMPARE(seenDeviceIds.at(1), persistedId);
+    QCOMPARE(seenDeviceIds.at(2), persistedId);
+    QCOMPARE(seenDeviceIds.at(3), persistedId);
+    QCOMPARE(seenDeviceIds.at(4), explicitId);
+    QCOMPARE(seenDeviceIds.at(5), explicitId);
+
+    static const QRegularExpression semverRe(QStringLiteral("^\\d+\\.\\d+\\.\\d+$"));
+    QCOMPARE(seenClientVersions.size(), 6);
+    for (int i = 0; i < 6; ++i) {
+        QVERIFY2(semverRe.match(seenClientVersions.at(i)).hasMatch(), qPrintable(seenClientVersions.at(i)));
+        QCOMPARE(seenClientNames.at(i), QStringLiteral("desktop"));
+        QVERIFY(!seenDeviceTypes.at(i).isEmpty());
+    }
+
+    // Restore test suite's main isolated config.
+    const QString mainCfgPath = m_configDir.filePath(QStringLiteral("keepassxc-test.ini"));
+    Config::createConfigFromFile(mainCfgPath, mainCfgPath);
 }

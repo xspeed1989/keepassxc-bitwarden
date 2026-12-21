@@ -116,8 +116,14 @@ void DatabaseOpenDialog::addDatabaseTab(DatabaseWidget* dbWidget)
     // important - we must add the DB widget first, because addTab will fire
     // tabChanged immediately which will look for a dbWidget in the list
     m_tabDbWidgets.append(dbWidget);
-    QFileInfo fileInfo(dbWidget->database()->filePath());
-    m_tabBar->addTab(fileInfo.fileName());
+    QString tabTitle;
+    if (dbWidget->isBitwardenTab()) {
+        tabTitle = dbWidget->displayName();
+    } else {
+        QFileInfo fileInfo(dbWidget->database()->filePath());
+        tabTitle = fileInfo.fileName();
+    }
+    m_tabBar->addTab(tabTitle);
     Q_ASSERT(m_tabDbWidgets.count() == m_tabBar->count());
 }
 
@@ -161,7 +167,12 @@ void DatabaseOpenDialog::setTarget(DatabaseWidget* dbWidget, const QString& file
     connect(this, &DatabaseOpenDialog::dialogFinished, dbWidget, &DatabaseWidget::unlockDatabase);
 
     m_currentDbWidget = dbWidget;
-    m_view->load(filePath);
+    if (dbWidget && dbWidget->isBitwardenTab() && filePath.isEmpty() && m_intent != Intent::Merge
+        && m_intent != Intent::RemoteSync) {
+        m_view->loadBitwarden(dbWidget->bitwardenVaultUri());
+    } else {
+        m_view->load(filePath);
+    }
 }
 
 void DatabaseOpenDialog::setIntent(DatabaseOpenDialog::Intent intent)

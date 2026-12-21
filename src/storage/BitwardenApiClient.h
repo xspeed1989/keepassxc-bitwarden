@@ -110,6 +110,7 @@ struct BitwardenSession
     BitwardenKdfInfo kdf;
     QString clientId;
     QString clientSecret;
+    QString deviceId;
 
     bool isValid() const
     {

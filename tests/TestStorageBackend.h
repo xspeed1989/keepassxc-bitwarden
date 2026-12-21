@@ -19,6 +19,7 @@
 #define KEEPASSX_TESTSTORAGEBACKEND_H
 
 #include <QObject>
+#include <QTemporaryDir>
 
 class TestStorageBackend : public QObject
 {
@@ -37,6 +38,10 @@ private slots:
     void testBitwardenIconPersistence();
     void testBitwardenCipherKeyFormatAndRepair();
     void testBitwardenDeleteGroupAndRestore();
+    void testBitwardenDeviceIdentifierPersistence();
+
+private:
+    QTemporaryDir m_configDir;
 };
 
 #endif // KEEPASSX_TESTSTORAGEBACKEND_H

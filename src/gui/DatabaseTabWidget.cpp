@@ -1070,7 +1070,29 @@ void DatabaseTabWidget::performBrowserUnlock()
 
     m_databaseOpenInProgress = true;
     auto dbWidget = currentDatabaseWidget();
+    if (!dbWidget) {
+        // No tabs open (e.g. Welcome screen): restore the most recent Bitwarden vault
+        // or local database so the browser extension's "Reopen database" works seamlessly.
+        QString candidate = config()->get(Config::LastActiveDatabase).toString();
+        if (candidate.isEmpty()
+            || (!StorageBackendConfig::isBitwardenUri(candidate) && !QFile::exists(candidate))) {
+            candidate.clear();
+            const QStringList recent = config()->get(Config::LastDatabases).toStringList();
+            for (const QString& item : recent) {
+                if (!item.isEmpty() && (StorageBackendConfig::isBitwardenUri(item) || QFile::exists(item))) {
+                    candidate = item;
+                    break;
+                }
+            }
+        }
+        if (!candidate.isEmpty()) {
+            addDatabaseTab(candidate);
+            dbWidget = currentDatabaseWidget();
+        }
+    }
     if (dbWidget && dbWidget->isLocked()) {
         unlockAnyDatabaseInDialog(DatabaseOpenDialog::Intent::Browser);
+    } else {
+        m_databaseOpenInProgress = false;
     }
 }
